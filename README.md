@@ -34,3 +34,6 @@ Uso do Claude Opus 5.5 pelo Claude Code:
 * Melhor entendimento do escopo do projeto e estudo da área.
 * Escreveu a introdução do README e recomendação de estrutura de arquivos de repositório, que foi ajustada pelos membros do grupo.
 * Verificação da qualidade do arquivo machado.txt(obras sugeridas por IA) que serve como corpus do modelo, após apontar alguns problemas, a maioria foi corrigida a mão, no entanto foi pedido para a IA padronizar as linhas em branco entre capítulos e obras.
+* Foi usada para fornecer materiais de estudo (artifacts) com teoria e exemplos de várias etapas do projeto.
+* Apoio na sintaxe do código .
+* escreveu o resumo e a introdução que depois foram revisadas pelo grupo.

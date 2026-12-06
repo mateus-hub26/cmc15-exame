@@ -1,0 +1,199 @@
+% Template de conferência da IEEE indicado no roteiro do exame:
+% http://ras.papercept.net/conferences/support/tex.php
+% (ieeeconf.cls desta pasta, copiado do ieeeconf.zip oficial; mesmo preâmbulo do root.tex de exemplo)
+\documentclass[letterpaper, 10 pt, conference]{ieeeconf}  % Comment this line out if you need a4paper
+%\documentclass[a4paper, 10pt, conference]{ieeeconf}      % Use this line for a4 paper
+
+\IEEEoverridecommandlockouts                              % This command is only needed if
+                                                          % you want to use the \thanks command
+
+\overrideIEEEmargins                                      % Needed to meet printer requirements.
+
+% ------------------------------------------------------------
+% Pacotes
+% ------------------------------------------------------------
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[brazil]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true,linkcolor=black,citecolor=black,urlcolor=blue}
+
+% O ieeeconf.cls escreve "Abstract" e "References" fixos; troca para português sem alterar a classe
+\usepackage{etoolbox}
+\patchcmd{\abstract}{\textit{Abstract}}{\textit{Resumo}}{}{}
+\patchcmd{\thebibliography}{\section*{References}}{\section*{Referências}}{}{}
+
+% ------------------------------------------------------------
+% PREENCHA AQUI OS DADOS DO GRUPO
+% ------------------------------------------------------------
+\newcommand{\autorum}{Gabriel Negreiro Oliveira}
+\newcommand{\autordois}{Marcello Ryaj de Almeida Santos}
+\newcommand{\autortres}{Mateus Levi Morais Feitosa}
+
+% Marcador de texto a escrever: apague o \resposta{...} e escreva o seu texto no lugar
+\newcommand{\resposta}[1]{\textcolor{gray}{\textit{[#1]}}}
+
+\title{\LARGE \bf
+Modelo de linguagem pequeno GPT-like baseado em Transformer, do zero
+}
+
+\author{\autorum, \autordois\ e \autortres%
+\thanks{Exame de CMC-15 -- Inteligência Artificial, Instituto Tecnológico de Aeronáutica (ITA), São José dos Campos.}%
+}
+
+\begin{document}
+
+\maketitle
+\thispagestyle{empty}
+\pagestyle{empty}
+
+% ============================================================
+% RESUMO (opcional)
+% ============================================================
+% ATENÇÃO: as duas primeiras frases foram redigidas pelo Claude Opus 5.5 (IA).
+% A frase de resultados fica para o grupo (regra do roteiro: não delegar a análise à IA).
+\begin{abstract}
+Este trabalho apresenta a implementação, a partir do zero, de um modelo de linguagem pequeno em nível de caractere com a arquitetura do GPT, um Transformer apenas decodificador, treinado por aprendizado auto-supervisionado na tarefa de prever o próximo caractere. O corpus é formado por nove obras de Machado de Assis em domínio público, somando cerca de 3 milhões de caracteres. A atenção causal multi-cabeça, os blocos do Transformer e o laço de treinamento foram escritos pelo grupo, usando do PyTorch apenas tensores, diferenciação automática e o otimizador, e o modelo é comparado com uma linha de base bigrama.
+\resposta{Resultado principal: perda e perplexidade de validação do Transformer comparadas às do bigrama, e uma frase sobre a qualidade do texto gerado.}
+\end{abstract}
+
+% ============================================================
+% INTRODUÇÃO TEÓRICA
+% ============================================================
+\section{Introdução Teórica}
+% ------------------------------------------------------------
+% ATENÇÃO: seção redigida pelo Claude Opus 5.5 (IA) a pedido do grupo.
+% Revisar, cortar o que não for entendido e declarar na seção de IA.
+% ------------------------------------------------------------
+
+\subsection{Modelos de linguagem}
+
+Um modelo de linguagem atribui probabilidades a sequências de texto. Neste trabalho, o texto é tratado como uma sequência de caracteres $x_1, x_2, \dots, x_T$, cada um pertencente a um vocabulário $\mathcal{V}$ finito. Pela regra da cadeia da probabilidade, a probabilidade da sequência se decompõe em
+\begin{equation}
+    P(x_1, \dots, x_T) = \prod_{t=1}^{T} P(x_t \mid x_1, \dots, x_{t-1}).
+    \label{eq:cadeia}
+\end{equation}
+Assim, para modelar texto, basta aprender a prever o próximo caractere dado o que veio antes. Essa tarefa permite o \emph{aprendizado auto-supervisionado}: os rótulos são extraídos do próprio texto, pois o alvo de cada posição é simplesmente o caractere seguinte. Isso dispensa anotação humana e permite usar qualquer texto como dado de treino, que é o princípio por trás do pré-treinamento de modelos como o GPT~\cite{radford2018}.
+
+\subsection{Treinamento por máxima verossimilhança}
+
+Um modelo com parâmetros $\theta$ produz, para cada posição, uma distribuição $p_\theta(\cdot \mid x_{<t})$ sobre $\mathcal{V}$. Os parâmetros são escolhidos por máxima verossimilhança, o que equivale a minimizar a entropia cruzada média (\emph{cross-entropy}) entre as previsões e os caracteres observados:
+\begin{equation}
+    \mathcal{L}(\theta) = -\frac{1}{T} \sum_{t=1}^{T} \log p_\theta(x_t \mid x_{<t}).
+    \label{eq:perda}
+\end{equation}
+A métrica usual para modelos de linguagem é a perplexidade, $\mathrm{PPL} = e^{\mathcal{L}}$, que pode ser interpretada como o número efetivo de caracteres entre os quais o modelo hesita a cada passo. Um modelo que atribui probabilidade uniforme a todo o vocabulário tem $\mathcal{L} = \ln |\mathcal{V}|$ e $\mathrm{PPL} = |\mathcal{V}|$; para $|\mathcal{V}| = 118$, isso dá $\mathcal{L} \approx 4{,}77$, valor de referência para o início do treinamento.
+
+A minimização de \eqref{eq:perda} é feita por descida de gradiente em mini-lotes: a cada passo, sorteiam-se trechos do texto, calcula-se a perda e os gradientes são obtidos por retropropagação. Neste trabalho usa-se o otimizador Adam~\cite{kingma2015}, na variante AdamW~\cite{loshchilov2019}, que adapta o tamanho do passo de cada parâmetro.
+
+\subsection{Modelo bigrama}
+
+O modelo mais simples desse tipo é o bigrama, uma cadeia de Markov de primeira ordem: ele aproxima $P(x_t \mid x_{<t}) \approx P(x_t \mid x_{t-1})$, ou seja, olha apenas o caractere anterior. Seus parâmetros formam uma tabela $|\mathcal{V}| \times |\mathcal{V}|$, que pode ser estimada por contagem. Com suavização de Laplace, que evita probabilidades nulas para pares nunca observados,
+\begin{equation}
+    P(b \mid a) = \frac{N(a,b) + 1}{N(a) + |\mathcal{V}|},
+\end{equation}
+em que $N(a,b)$ é o número de ocorrências do par $(a,b)$ e $N(a)$ o de ocorrências de $a$. Alternativamente, a tabela pode ser tratada como um conjunto de \emph{logits} treinados por gradiente com a perda \eqref{eq:perda}; como a estimativa por contagem (sem suavização) é justamente a de máxima verossimilhança, as duas abordagens convergem para a mesma distribuição. O bigrama serve de linha de base: qualquer modelo que use mais contexto deve superá-lo.
+
+\subsection{Transformer decoder-only}
+
+O Transformer~\cite{vaswani2017} substitui a dependência fixa de um único caractere por um mecanismo que permite a cada posição consultar todas as anteriores. O GPT~\cite{radford2018} usa apenas a parte decodificadora dessa arquitetura.
+
+\emph{Embeddings.} Cada caractere é mapeado para um vetor de dimensão $d$ por uma tabela treinável. Como a atenção não leva em conta a ordem dos elementos, soma-se a esse vetor um \emph{embedding} de posição, também treinável, com uma linha para cada posição do contexto.
+
+\emph{Autoatenção causal.} Dada a matriz $X \in \mathbb{R}^{T \times d}$ com os vetores das $T$ posições, calculam-se as projeções $Q = XW_Q$ (consultas), $K = XW_K$ (chaves) e $V = XW_V$ (valores), e
+\begin{equation}
+    \text{Atenção}(Q,K,V) = \mathrm{softmax}\!\left( \frac{QK^\top}{\sqrt{d_k}} + M \right) V,
+    \label{eq:atencao}
+\end{equation}
+em que $d_k$ é a dimensão das chaves e $M$ é a máscara causal, com $M_{ij} = 0$ se $j \le i$ e $M_{ij} = -\infty$ caso contrário. O produto $QK^\top$ mede a afinidade entre posições; a divisão por $\sqrt{d_k}$ mantém a variância desses produtos próxima de 1, evitando que o \emph{softmax} sature. A máscara zera os pesos de posições futuras, de modo que a previsão do caractere $t+1$ dependa apenas de $x_1, \dots, x_t$, como exige \eqref{eq:cadeia}. Sem ela, o modelo teria acesso à resposta durante o treino e não funcionaria na geração.
+
+\emph{Atenção multi-cabeça.} Em vez de uma única atenção, usam-se $h$ cabeças em paralelo, cada uma com suas próprias projeções de dimensão $d/h$. As saídas são concatenadas e projetadas de volta para dimensão $d$, o que permite que cabeças diferentes capturem relações diferentes entre os caracteres.
+
+\emph{Bloco.} Cada bloco combina a atenção multi-cabeça com uma rede \emph{feed-forward} (MLP) de duas camadas aplicada a cada posição independentemente. Ambas as subcamadas são envolvidas por conexões residuais~\cite{he2016} e normalização de camada (\emph{LayerNorm})~\cite{ba2016}. Na variante com pré-normalização, adotada a partir do GPT-2~\cite{radford2019},
+\begin{align}
+    H &= X + \mathrm{MHA}(\mathrm{LN}(X)), \\
+    Y &= H + \mathrm{MLP}(\mathrm{LN}(H)).
+\end{align}
+As conexões residuais facilitam a propagação do gradiente em redes profundas, e a normalização estabiliza o treinamento. O modelo empilha $N$ blocos e, ao final, uma camada linear produz os \emph{logits} sobre $\mathcal{V}$ em cada posição.
+
+\subsection{Geração de texto}
+
+Após o treino, o texto é gerado de forma autorregressiva: a partir de um trecho inicial, o modelo calcula a distribuição do próximo caractere, sorteia um caractere, acrescenta-o à sequência e repete o processo. A distribuição pode ser ajustada por uma temperatura $\tau$, com $p_i \propto \exp(z_i / \tau)$, em que $z_i$ são os \emph{logits}: valores de $\tau < 1$ tornam a escolha mais conservadora e $\tau > 1$, mais diversa. Na amostragem \emph{top-k}~\cite{fan2018}, o sorteio é restrito aos $k$ caracteres mais prováveis, o que evita escolhas muito improváveis que degradam o texto.
+
+% ============================================================
+% USO DE IA GENERATIVA
+% ============================================================
+\section{Uso de IA Generativa}
+
+Durante o desenvolvimento deste trabalho, o modelo Claude Opus 5.5, da Anthropic, foi utilizado por meio da ferramenta Claude Code como apoio em diferentes etapas do projeto. Inicialmente, a ferramenta auxiliou na compreensão do escopo do projeto e no estudo da área. Também foi responsável pela recomendação de uma estrutura de arquivos para o repositório, que foi posteriormente ajustada pelos membros do grupo. A IA foi empregada ainda na verificação da qualidade do arquivo machado.txt, utilizado como corpus do modelo e composto por obras sugeridas pela própria IA. Os problemas apontados foram, em sua maioria, corrigidos manualmente pelo grupo, e coube à ferramenta padronizar as linhas em branco entre capítulos e obras. Além disso, o modelo forneceu materiais de estudo com teoria e exemplos sobre várias etapas do projeto e prestou apoio na sintaxe do código e apontou erros de lógica. Por fim, redigiu versões iniciais do resumo e da introdução deste artigo. Todo o conteúdo gerado com auxílio da IA foi revisado pelos autores, que assumem total responsabilidade pelo trabalho final.
+
+% ============================================================
+% IMPLEMENTAÇÃO
+% ============================================================
+\section{Implementação}
+
+\subsection{Dados}
+\resposta{Corpus, limpeza, divisão treino/validação.}
+
+\subsection{Tokenização}
+\resposta{Tokenizer de caracteres.}
+
+\subsection{Modelos}
+\resposta{Bigrama e Transformer.}
+
+\subsection{Treinamento}
+\resposta{Loop de treino, otimizador, lotes, avaliação, presets.}
+
+\subsection{Geração}
+\resposta{Amostragem.}
+
+% ============================================================
+% RESULTADOS E DISCUSSÕES
+% ============================================================
+\section{Resultados e Discussões}
+
+\resposta{Curvas de perda, tabela comparativa, amostras de texto geradas, discussão.}
+
+% ============================================================
+% CONCLUSÃO
+% ============================================================
+\section{Conclusão}
+
+\resposta{O que foi aprendido, limitações e trabalhos futuros.}
+
+% ============================================================
+% REFERÊNCIAS
+% ============================================================
+\begin{thebibliography}{99}
+
+\bibitem{vaswani2017}
+A.~Vaswani, N.~Shazeer, N.~Parmar, J.~Uszkoreit, L.~Jones, A.~N.~Gomez, Ł.~Kaiser e I.~Polosukhin, ``Attention is all you need,'' em \emph{Advances in Neural Information Processing Systems}, 2017.
+
+\bibitem{radford2018}
+A.~Radford, K.~Narasimhan, T.~Salimans e I.~Sutskever, ``Improving language understanding by generative pre-training,'' OpenAI, 2018.
+
+\bibitem{radford2019}
+A.~Radford, J.~Wu, R.~Child, D.~Luan, D.~Amodei e I.~Sutskever, ``Language models are unsupervised multitask learners,'' OpenAI, 2019.
+
+\bibitem{kingma2015}
+D.~P.~Kingma e J.~Ba, ``Adam: A method for stochastic optimization,'' em \emph{International Conference on Learning Representations (ICLR)}, 2015.
+
+\bibitem{loshchilov2019}
+I.~Loshchilov e F.~Hutter, ``Decoupled weight decay regularization,'' em \emph{International Conference on Learning Representations (ICLR)}, 2019.
+
+\bibitem{he2016}
+K.~He, X.~Zhang, S.~Ren e J.~Sun, ``Deep residual learning for image recognition,'' em \emph{IEEE Conference on Computer Vision and Pattern Recognition (CVPR)}, 2016.
+
+\bibitem{ba2016}
+J.~L.~Ba, J.~R.~Kiros e G.~E.~Hinton, ``Layer normalization,'' arXiv:1607.06450, 2016.
+
+\bibitem{fan2018}
+A.~Fan, M.~Lewis e Y.~Dauphin, ``Hierarchical neural story generation,'' em \emph{Annual Meeting of the Association for Computational Linguistics (ACL)}, 2018.
+
+\end{thebibliography}
+
+\end{document}
