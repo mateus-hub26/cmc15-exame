@@ -135,18 +135,34 @@ Durante o desenvolvimento deste trabalho, o modelo Claude Opus 5.5, da Anthropic
 % IMPLEMENTAÇÃO
 % ============================================================
 \section{Implementação}
+% ------------------------------------------------------------
+% ATENÇÃO: subseções A a D redigidas pelo Claude Opus 5.5 (IA) a pedido do grupo,
+% descrevendo o código escrito pelo grupo. Revisar e declarar na seção de IA.
+% ------------------------------------------------------------
+
+O projeto foi implementado em Python com PyTorch e está organizado em módulos com responsabilidades separadas: tokenização (\texttt{tokenizer.py}), preparação dos dados (\texttt{data.py}), modelos (\texttt{model.py}), treinamento (\texttt{train.py}) e geração de texto (\texttt{generate.py}).
 
 \subsection{Dados}
-\resposta{Corpus, limpeza, divisão treino/validação.}
+
+O corpus é formado por nove obras de Machado de Assis obtidas no Project Gutenberg: \emph{Poesias Completas}, \emph{Dom Casmurro}, \emph{Memórias Póstumas de Brás Cubas}, \emph{Quincas Borba}, \emph{Esaú e Jacó}, \emph{Memorial de Aires}, \emph{A Mão e a Luva}, \emph{Helena} e \emph{Iaiá Garcia}, concatenadas nessa ordem em um único arquivo de texto com 2{,}98 milhões de caracteres. Os cabeçalhos e rodapés de licença, restos de HTML, marcadores de notas e títulos das obras foram removidos, erros de digitalização foram corrigidos e travessões e linhas em branco foram padronizados. A grafia original das edições, anterior às reformas ortográficas (por exemplo, ``elle'' e ``sympathico''), foi mantida.
+
+O texto foi dividido sequencialmente, sem embaralhamento: os primeiros 90\% (2{,}68 milhões de caracteres) formam o conjunto de treino e os 10\% finais (298 mil caracteres), o de validação. Como \emph{Iaiá Garcia} é a última obra do arquivo, a validação corresponde a cerca de 90\% desse romance, cujo início está no treino. Assim, a perda de validação mede a capacidade do modelo de generalizar para um trecho de prosa que ele não viu durante o treinamento.
 
 \subsection{Tokenização}
-\resposta{Tokenizer de caracteres.}
+
+Adotou-se tokenização em nível de caractere: o vocabulário é o conjunto de caracteres distintos do corpus, em ordem, totalizando $|\mathcal{V}| = 118$ símbolos (letras com e sem acento, dígitos, pontuação, espaço e quebras de linha). Cada caractere é associado a um índice inteiro, e duas funções convertem texto em sequência de índices e vice-versa. Verificou-se que a conversão de ida e volta reproduz o corpus inteiro sem perdas. Essa escolha mantém o vocabulário pequeno e dispensa algoritmos de segmentação em subpalavras, ao custo de sequências mais longas.
 
 \subsection{Modelos}
-\resposta{Bigrama e Transformer.}
+
+O bigrama foi implementado como uma tabela treinável de dimensão $|\mathcal{V}| \times |\mathcal{V}|$: para cada caractere de entrada, a linha correspondente fornece diretamente os \emph{logits} do próximo caractere.
+
+\resposta{Transformer: dimensões, número de blocos e cabeças, número de parâmetros.}
 
 \subsection{Treinamento}
-\resposta{Loop de treino, otimizador, lotes, avaliação, presets.}
+
+A cada passo de treinamento, sorteiam-se $B$ posições aleatórias no conjunto de treino e recortam-se trechos de $T$ caracteres, formando a entrada $x$ de dimensão $B \times T$; o alvo $y$ é o mesmo trecho deslocado de uma posição, de modo que cada trecho fornece $T$ exemplos de previsão do próximo caractere. Os \emph{logits} são comparados com $y$ pela entropia cruzada \eqref{eq:perda}, e os parâmetros são atualizados pelo AdamW. Para o bigrama, usaram-se $B = 32$, $T = 8$, taxa de aprendizado $10^{-2}$ e 2000 passos. A cada 200 passos, o modelo é avaliado sem cálculo de gradientes: a perda é estimada pela média sobre 50 lotes sorteados de cada conjunto, o que reduz o ruído em relação à perda de um único lote.
+
+\resposta{Hiperparâmetros do Transformer (presets) e hardware usado.}
 
 \subsection{Geração}
 \resposta{Amostragem.}
