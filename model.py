@@ -44,15 +44,4 @@ class ModeloAtencao(nn.Module):
         return self.saida(resultado)
        
 
-if __name__ == "__main__":
-    modelo = ModeloAtencao(118)
-    x = torch.randint(118,(4, 8))
-    print(modelo(x).shape)
-
-if __name__ == "__main__":
-    cabeca = Cabeca(dim=8, tamanho_cabeca=8, contexto=4)
-    x = torch.randn(1, 4, 8)
-    saida = cabeca(x)
-
-    print(saida.shape)  
-    print(cabeca.pesos)    
+ 

@@ -16,8 +16,8 @@ INTERVALO_PRINT = 200
 LOTES_AVALIACAO = 50
 DIM = 32
 
-#modelo = ModeloAtencao(DIM,TAMANHO_VOCAB,CONTEXTO)
-modelo = Bigrama(TAMANHO_VOCAB)
+modelo = ModeloAtencao(DIM,TAMANHO_VOCAB,CONTEXTO)
+#modelo = Bigrama(TAMANHO_VOCAB)
 otimizador = torch.optim.AdamW(modelo.parameters(), TAXA_APRENDIZADO)
 
 def avaliar(divisao):
@@ -44,6 +44,6 @@ for passo in range(PASSOS):
     if passo % INTERVALO_PRINT == 0 or passo == PASSOS -1:
         perda_treino = avaliar(treino)
         perda_validacao = avaliar(validacao)
-        #print(passo, perda_treino, perda_validacao)
+        print(passo, perda_treino, perda_validacao)
 
 print(gerar(modelo, "Capitu ", 300, CONTEXTO))
