@@ -29,9 +29,23 @@ class Cabeca(nn.Module):
         self.pesos = F.softmax(mascarado, dim = -1)
         return self.pesos @ v
 
+class ModeloAtencao(nn.Module):
+    def __init__(self,dim, tamanho_vocab, contexto):
+        super().__init__()
+        self.letra = nn.Embedding(tamanho_vocab, dim)
+        self.posicao = nn.Embedding(contexto, dim)
+        self.atencao = Cabeca(dim, dim, contexto)
+        self.saida = nn.Linear(dim, tamanho_vocab)
+
+    def forward(self, x):
+        T = x.shape[1]
+        soma = self.letra(x) + self.posicao(torch.arange(T))
+        resultado = self.atencao(soma)
+        return self.saida(resultado)
+       
 
 if __name__ == "__main__":
-    modelo = Bigrama(118)
+    modelo = ModeloAtencao(118)
     x = torch.randint(118,(4, 8))
     print(modelo(x).shape)
 
