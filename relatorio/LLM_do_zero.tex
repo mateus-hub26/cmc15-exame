@@ -156,23 +156,74 @@ Adotou-se tokenização em nível de caractere: o vocabulário é o conjunto de 
 
 O bigrama foi implementado como uma tabela treinável de dimensão $|\mathcal{V}| \times |\mathcal{V}|$: para cada caractere de entrada, a linha correspondente fornece diretamente os \emph{logits} do próximo caractere.
 
-\resposta{Transformer: dimensões, número de blocos e cabeças, número de parâmetros.}
+% ATENÇÃO: parágrafos abaixo (Transformer, Treinamento a partir de "O Transformer", Geração)
+% redigidos pelo Claude Opus 5.5 (IA) em 08/12, descrevendo o código escrito pelo grupo.
+O Transformer foi construído em camadas, cada uma implementada como um módulo próprio e testada isoladamente antes de ser combinada às demais. A \emph{cabeça de atenção} calcula $Q$, $K$ e $V$ por projeções lineares sem viés e aplica \eqref{eq:atencao}; a máscara causal é uma matriz triangular inferior armazenada no módulo e recortada para o comprimento $T$ da entrada, o que permite processar sequências menores que o contexto máximo. A \emph{atenção multi-cabeça} executa $h$ cabeças de dimensão $d/h$ sobre a mesma entrada, concatena as saídas e aplica uma projeção linear $d \times d$. A \emph{MLP} expande cada posição de $d$ para $4d$, aplica ReLU e projeta de volta para $d$. O \emph{bloco} combina as duas subcamadas com pré-normalização e conexões residuais, e o modelo completo (GPT) soma os \emph{embeddings} de caractere e de posição, aplica $N$ blocos em sequência, uma LayerNorm final e a camada linear de saída.
+
+Os testes verificaram, para cada módulo, o formato da saída, o número de parâmetros esperado pela conta à mão, que os pesos de atenção somam 1 em cada linha e que alterar caracteres futuros não altera a saída das posições anteriores, isto é, que não há vazamento de informação do futuro. Como passo intermediário entre o bigrama e o GPT, também foi treinado um modelo com uma única camada de atenção (sem MLP, residuais ou normalização), com uma ou quatro cabeças.
 
 \subsection{Treinamento}
 
 A cada passo de treinamento, sorteiam-se $B$ posições aleatórias no conjunto de treino e recortam-se trechos de $T$ caracteres, formando a entrada $x$ de dimensão $B \times T$; o alvo $y$ é o mesmo trecho deslocado de uma posição, de modo que cada trecho fornece $T$ exemplos de previsão do próximo caractere. Os \emph{logits} são comparados com $y$ pela entropia cruzada \eqref{eq:perda}, e os parâmetros são atualizados pelo AdamW. Para o bigrama, usaram-se $B = 32$, $T = 8$, taxa de aprendizado $10^{-2}$ e 2000 passos. A cada 200 passos, o modelo é avaliado sem cálculo de gradientes: a perda é estimada pela média sobre 50 lotes sorteados de cada conjunto, o que reduz o ruído em relação à perda de um único lote.
 
-\resposta{Hiperparâmetros do Transformer (presets) e hardware usado.}
+O GPT foi treinado em duas configurações, resumidas na Tabela~\ref{tab:presets}. As escalas foram baseadas nos exemplos de modelos de caracteres do nanoGPT~\cite{karpathy2022}: a configuração pequena é próxima da sugerida para treino em CPU, e a completa reproduz as dimensões do modelo de 6 camadas, mas aqui sem \emph{dropout}. Em ambas usaram-se AdamW com taxa de aprendizado constante de $10^{-3}$, 5000 passos, avaliação a cada 500 passos e semente aleatória fixa, para que os resultados sejam reprodutíveis. O treinamento foi feito em uma GPU NVIDIA GeForce RTX 3050 de notebook, com 6~GB de memória; o código usa a GPU automaticamente quando disponível e, caso contrário, a CPU.
+
+\begin{table}[h]
+\caption{Configurações do GPT}
+\label{tab:presets}
+\centering
+\begin{tabular}{lcc}
+\toprule
+ & Pequena & Completa \\
+\midrule
+Blocos $N$ & 4 & 6 \\
+Cabeças $h$ & 4 & 6 \\
+Dimensão $d$ & 128 & 384 \\
+Contexto $T$ & 64 & 256 \\
+Lote $B$ & 32 & 64 \\
+Parâmetros & 830 mil & 10{,}8 milhões \\
+Tempo de treino (RTX 3050) & 3{,}3 min & 53 min \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \subsection{Geração}
-\resposta{Amostragem.}
+
+A geração segue o procedimento autorregressivo descrito na Seção~I: a partir de um trecho inicial convertido em índices, o modelo calcula os \emph{logits} e apenas os da última posição são usados; eles são divididos pela temperatura $\tau$, convertidos em probabilidades pelo \emph{softmax} e um caractere é sorteado dessa distribuição. O caractere sorteado é concatenado à sequência e o processo se repete. Como o \emph{embedding} de posição só tem $T$ linhas, o modelo recebe a cada passo apenas os últimos $T$ caracteres da sequência, que continua crescendo sem limite. Todo o laço é executado sem cálculo de gradientes.
+% ATENÇÃO: a Introdução Teórica descreve top-k, que NÃO foi implementado.
+% Implementar no generate.py ou retirar a frase sobre top-k da Seção I-E.
 
 % ============================================================
 % RESULTADOS E DISCUSSÕES
 % ============================================================
 \section{Resultados e Discussões}
 
-\resposta{Curvas de perda, tabela comparativa, amostras de texto geradas, discussão.}
+% ATENÇÃO: a tabela abaixo só reúne os números medidos até 08/12 (montada pelo Claude Opus 5.5).
+% A discussão e as conclusões são do grupo (regra do roteiro: não delegar a análise à IA).
+% As linhas 1 a 4 foram rodadas SEM semente fixa: rodar de novo com torch.manual_seed(0)
+% antes de usar na versão final. A linha "1 cabeça" foi medida com a versão antiga do
+% modelo (Cabeca única, sem projeção, 10.998 parâmetros).
+% GPT completo: melhor validação foi 1,22 no passo 2500; depois subiu (sobreajuste).
+% Log completo em resultados/log_completo.txt.
+\begin{table}[h]
+\caption{Perda (entropia cruzada, em nats) ao final do treino}
+\label{tab:resultados}
+\centering
+\begin{tabular}{lccccc}
+\toprule
+Modelo & $d$ & $T$ & Parâm. & Treino & Valid. \\
+\midrule
+Bigrama & -- & 8 & 13{,}9 mil & -- & 2{,}37 \\
+Atenção, 1 cabeça & 32 & 8 & 11{,}0 mil & 2{,}34 & 2{,}32 \\
+Atenção, 4 cabeças & 32 & 8 & 12{,}1 mil & 2{,}23 & 2{,}22 \\
+GPT, $N=4$, $h=4$ & 32 & 8 & 58{,}4 mil & 2{,}23 & 2{,}21 \\
+GPT pequeno & 128 & 64 & 830 mil & 1{,}43 & 1{,}39 \\
+GPT completo & 384 & 256 & 10{,}8 mi & 0{,}83 & 1{,}38 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\resposta{Curvas de perda (treino e validação) do GPT pequeno e do completo; amostras de texto geradas por cada modelo; discussão: comparação com o bigrama e com a perda inicial $\ln 118$, perplexidade, efeito do contexto e da profundidade, perda de validação menor que a de treino, sobreajuste no modelo completo.}
 
 % ============================================================
 % CONCLUSÃO
@@ -209,6 +260,9 @@ J.~L.~Ba, J.~R.~Kiros e G.~E.~Hinton, ``Layer normalization,'' arXiv:1607.06450,
 
 \bibitem{fan2018}
 A.~Fan, M.~Lewis e Y.~Dauphin, ``Hierarchical neural story generation,'' em \emph{Annual Meeting of the Association for Computational Linguistics (ACL)}, 2018.
+
+\bibitem{karpathy2022}
+A.~Karpathy, ``nanoGPT,'' repositório de código, 2022. Disponível em: \url{https://github.com/karpathy/nanoGPT}.
 
 \end{thebibliography}
 
