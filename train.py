@@ -8,19 +8,21 @@ import torch.nn.functional as F
 
 #hiperparâmetros
 TAMANHO_LOTE = 32
-CONTEXTO = 8
+CONTEXTO = 64
 TAMANHO_VOCAB = len(vocab)
-TAXA_APRENDIZADO = 3e-4
-PASSOS = 2000
-INTERVALO_PRINT = 200
+TAXA_APRENDIZADO = 1e-3
+PASSOS = 5000
+INTERVALO_PRINT = 500
 LOTES_AVALIACAO = 50
-DIM = 32
+DIM = 128
 N_CABECAS = 4
 N_CAMADAS = 4
 
 torch.manual_seed(0)
+dispositivo = "cuda" if torch.cuda.is_available() else "cpu"
+print(dispositivo)
 
-modelo = GPT(DIM,TAMANHO_VOCAB,N_CABECAS, CONTEXTO, N_CAMADAS)
+modelo = GPT(DIM,TAMANHO_VOCAB,N_CABECAS, CONTEXTO, N_CAMADAS).to(dispositivo)
 #modelo = Bigrama(TAMANHO_VOCAB)
 otimizador = torch.optim.AdamW(modelo.parameters(), TAXA_APRENDIZADO)
 
@@ -29,6 +31,7 @@ def avaliar(divisao):
     with torch.no_grad():
         for i in range(LOTES_AVALIACAO):
             x, y = get_batch(divisao, TAMANHO_LOTE, CONTEXTO)
+            x, y = x.to(dispositivo), y.to(dispositivo)
             logits = modelo(x).view(-1, TAMANHO_VOCAB)
             y = y.view(-1)
             perda = F.cross_entropy(logits, y)
@@ -39,6 +42,7 @@ def avaliar(divisao):
 
 for passo in range(PASSOS):
     x, y = get_batch(treino, TAMANHO_LOTE, CONTEXTO)
+    x, y = x.to(dispositivo), y.to(dispositivo)
     logits = modelo(x).view(-1, TAMANHO_VOCAB)
     y = y.view(-1)
     perda = F.cross_entropy(logits,y)

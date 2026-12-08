@@ -72,7 +72,9 @@ O script:
 2. treina o modelo escolhido no próprio `train.py`, avaliando a perda (entropia cruzada) em treino e validação a cada `INTERVALO_PRINT` passos;
 3. ao final, gera 300 caracteres a partir do início `"Capitu "` e imprime o texto no terminal.
 
-Com as configurações atuais, o treino leva cerca de um minuto e meio em CPU.
+O script usa a GPU automaticamente se houver uma disponível (o dispositivo usado é impresso no início).
+Com as configurações atuais (5000 passos), o treino leva cerca de 3 minutos numa GPU RTX 3050;
+em CPU, leva bem mais (da ordem de 10 minutos ou mais, dependendo do processador).
 
 ### Configurações
 

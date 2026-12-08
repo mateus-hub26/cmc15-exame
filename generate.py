@@ -4,7 +4,8 @@ from tokenizer import encode, decode
 
 def gerar(modelo, inicio, n_caracteres, contexto, temperatura = 1.0):
     with torch.no_grad():
-        trecho = torch.tensor([encode(inicio)])
+        dispositivo = next(modelo.parameters()).device
+        trecho = torch.tensor([encode(inicio)], device=dispositivo)
         for i in range(n_caracteres):   
             entrada = trecho[:, -contexto:]
             logits = modelo(entrada)
