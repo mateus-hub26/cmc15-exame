@@ -1,5 +1,5 @@
 from data import get_batch, treino, validacao
-from model import Bigrama, ModeloAtencao
+from model import Bigrama, ModeloAtencao, GPT
 from tokenizer import vocab
 from generate import gerar
 import torch
@@ -10,13 +10,17 @@ import torch.nn.functional as F
 TAMANHO_LOTE = 32
 CONTEXTO = 8
 TAMANHO_VOCAB = len(vocab)
-TAXA_APRENDIZADO = 1e-2
+TAXA_APRENDIZADO = 3e-4
 PASSOS = 2000
 INTERVALO_PRINT = 200
 LOTES_AVALIACAO = 50
 DIM = 32
+N_CABECAS = 4
+N_CAMADAS = 4
 
-modelo = ModeloAtencao(DIM,TAMANHO_VOCAB,CONTEXTO)
+torch.manual_seed(0)
+
+modelo = GPT(DIM,TAMANHO_VOCAB,N_CABECAS, CONTEXTO, N_CAMADAS)
 #modelo = Bigrama(TAMANHO_VOCAB)
 otimizador = torch.optim.AdamW(modelo.parameters(), TAXA_APRENDIZADO)
 

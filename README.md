@@ -72,7 +72,7 @@ O script:
 2. treina o modelo escolhido no próprio `train.py`, avaliando a perda (entropia cruzada) em treino e validação a cada `INTERVALO_PRINT` passos;
 3. ao final, gera 300 caracteres a partir do início `"Capitu "` e imprime o texto no terminal.
 
-Com as configurações atuais, o treino leva menos de um minuto em CPU.
+Com as configurações atuais, o treino leva cerca de um minuto e meio em CPU.
 
 ### Configurações
 
@@ -83,13 +83,16 @@ Os hiperparâmetros ficam no início de `train.py`:
 | `TAMANHO_LOTE` | número de trechos por lote de treino |
 | `CONTEXTO` | quantos caracteres o modelo enxerga para prever o próximo |
 | `DIM` | dimensão dos embeddings |
+| `N_CABECAS` | número de cabeças de atenção por bloco |
+| `N_CAMADAS` | número de blocos do Transformer |
 | `TAXA_APRENDIZADO` | taxa de aprendizado do otimizador AdamW |
 | `PASSOS` | número de passos de treino |
 | `INTERVALO_PRINT` | a cada quantos passos a perda é avaliada |
 | `LOTES_AVALIACAO` | quantos lotes são usados para estimar a perda |
 
-O modelo é escolhido na linha `modelo = ...`: `Bigrama(TAMANHO_VOCAB)` ou
-`ModeloAtencao(DIM, TAMANHO_VOCAB, CONTEXTO)`.
+O modelo é escolhido na linha `modelo = ...`: `GPT(DIM, TAMANHO_VOCAB, N_CABECAS, CONTEXTO, N_CAMADAS)`
+(padrão), `ModeloAtencao(DIM, TAMANHO_VOCAB, CONTEXTO, N_CABECAS)` (uma camada de atenção)
+ou `Bigrama(TAMANHO_VOCAB)`.
 
 Na chamada `gerar(modelo, inicio, n_caracteres, contexto, temperatura)`, no final de
 `train.py`, é possível mudar o texto inicial, o número de caracteres gerados e a
@@ -103,7 +106,7 @@ mais aleatório). O texto inicial só pode conter caracteres que aparecem no cor
 | `data/machado.txt` | corpus de treino |
 | `tokenizer.py` | vocabulário de caracteres e funções `encode` / `decode` |
 | `data.py` | divisão treino/validação e sorteio de lotes (`get_batch`) |
-| `model.py` | modelos: bigrama, cabeça de atenção causal e modelo com atenção |
+| `model.py` | modelos: bigrama, atenção causal (uma e várias cabeças), MLP, bloco do Transformer e GPT |
 | `train.py` | hiperparâmetros, loop de treino, avaliação e geração |
 | `generate.py` | função `gerar`, geração autoregressiva de texto |
 | `requirements.txt` | dependências |
