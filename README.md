@@ -70,11 +70,22 @@ O script:
 
 1. lê o corpus, converte os caracteres em números e separa 90% para treino e 10% para validação;
 2. treina o modelo escolhido no próprio `train.py`, avaliando a perda (entropia cruzada) em treino e validação a cada `INTERVALO_PRINT` passos;
-3. ao final, gera 300 caracteres a partir do início `"Capitu "` e imprime o texto no terminal.
+3. salva o modelo treinado (pesos e configuração) em `resultados/gpt.pt`;
+4. gera 300 caracteres a partir do início `"Capitu "` e imprime o texto no terminal.
 
 O script usa a GPU automaticamente se houver uma disponível (o dispositivo usado é impresso no início).
 Com as configurações atuais (5000 passos), o treino leva cerca de 3 minutos numa GPU RTX 3050;
 em CPU, leva bem mais (da ordem de 10 minutos ou mais, dependendo do processador).
+
+### Gerar texto com um modelo já treinado
+
+```
+python generate.py
+```
+
+Carrega `resultados/gpt.pt` (é preciso ter rodado `train.py` antes) e imprime 500 caracteres
+gerados a partir de `"Capitu "`, sem treinar de novo. A configuração do modelo é lida do
+próprio arquivo salvo. Funciona também sem GPU.
 
 ### Configurações
 
@@ -92,9 +103,10 @@ Os hiperparâmetros ficam no início de `train.py`:
 | `INTERVALO_PRINT` | a cada quantos passos a perda é avaliada |
 | `LOTES_AVALIACAO` | quantos lotes são usados para estimar a perda |
 
-O modelo é escolhido na linha `modelo = ...`: `GPT(DIM, TAMANHO_VOCAB, N_CABECAS, CONTEXTO, N_CAMADAS)`
-(padrão), `ModeloAtencao(DIM, TAMANHO_VOCAB, CONTEXTO, N_CABECAS)` (uma camada de atenção)
-ou `Bigrama(TAMANHO_VOCAB)`.
+Os hiperparâmetros do modelo são reunidos no dicionário `config`, usado tanto para criar o
+`GPT` quanto para salvá-lo. O `model.py` também contém os modelos mais simples usados para
+comparação, `Bigrama(TAMANHO_VOCAB)` e `ModeloAtencao(DIM, TAMANHO_VOCAB, CONTEXTO, N_CABECAS)`;
+o salvamento e o `generate.py` funcionam apenas com o `GPT`.
 
 Na chamada `gerar(modelo, inicio, n_caracteres, contexto, temperatura)`, no final de
 `train.py`, é possível mudar o texto inicial, o número de caracteres gerados e a

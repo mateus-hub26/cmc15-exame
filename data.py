@@ -6,7 +6,7 @@ corte = int(0.9 * len(dados))
 
 treino = dados[:corte]
 validacao = dados[corte:]
-
+#essa função gera lotes aleatórios, esses conjuntos de exemplos são processados juntos, a ideia é que o y seja igual ao x só que deslocado um índice
 def get_batch(divisao, batch_size, contexto):
     x = []
     y = []

@@ -2,6 +2,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+#Modelo mais simples que serve como base, ele prevê um caractere olhando apenas para o último.
 class Bigrama(nn.Module):
     def __init__(self, tamanho_vocab):
         super().__init__()
@@ -10,6 +11,7 @@ class Bigrama(nn.Module):
     def forward(self, x):
         return self.tabela(x)
 
+#uma cabeça de atenção causal: cada posição faz uma média ponderada das anteriores, sem ver o futuro
 class Cabeca(nn.Module):
     def __init__(self, dim, tamanho_cabeca, contexto):
         super().__init__()
@@ -29,6 +31,7 @@ class Cabeca(nn.Module):
         self.pesos = F.softmax(mascarado, dim = -1)
         return self.pesos @ v
 
+#Modelo com uma camada de atenção, sem MLP
 class ModeloAtencao(nn.Module):
     def __init__(self,dim, tamanho_vocab, contexto, n_cabecas):
         super().__init__()
@@ -43,6 +46,7 @@ class ModeloAtencao(nn.Module):
         resultado = self.atencao(soma)
         return self.saida(resultado)
 
+#Cabeças funcionando em paralelo.
 class MultiCabeca(nn.Module):
     def __init__(self,dim, n_cabecas, contexto):
         super().__init__()
@@ -57,6 +61,7 @@ class MultiCabeca(nn.Module):
             cabecas.append(nova)
         return self.projecao( torch.cat(cabecas,dim=-1))
 
+# Processa cada posição isoladamente.
 class MLP(nn.Module):
     def __init__(self,dim):
         super().__init__()
@@ -69,6 +74,7 @@ class MLP(nn.Module):
     def forward(self, x):
         return self.rede(x)
 
+#Atenção e MLP com conexões residuais: a saída de cada uma é somada ao x, sem substituí-lo.
 class Bloco(nn.Module):
     def __init__(self, dim, n_cabecas, contexto):
         super().__init__()
@@ -81,7 +87,8 @@ class Bloco(nn.Module):
         x = x + self.atencao(self.norma1(x))
         x = x + self.mlp(self.norma2(x))
         return x
-    
+
+#Modelo completo: soma os embeddings de caractere e posição, passa por vários blocos e prevê o próximo caractere.
 class GPT(nn.Module):
     def __init__(self, dim, tamanho_vocab,  n_cabecas,contexto, n_camadas):
         super().__init__()
