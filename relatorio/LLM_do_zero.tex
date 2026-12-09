@@ -229,7 +229,15 @@ GPT completo & 384 & 256 & 10{,}8 mi & 0{,}83 & 1{,}38 \\
 \label{fig:perdas}
 \end{figure}
 
-\resposta{Discutir a Fig.~\ref{fig:perdas}; amostras de texto geradas por cada modelo; discussão: comparação com o bigrama e com a perda inicial $\ln 118$, perplexidade, efeito do contexto e da profundidade, perda de validação menor que a de treino, sobreajuste no modelo completo.}
+% Figura gerada por atencao.py (preset completo, frase "Capitu olhou para mim.")
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figuras/atencao.pdf}
+\caption{Pesos de atenção do GPT completo para a frase ``Capitu olhou para mim.'' em cada cabeça do primeiro e do último bloco. A linha $i$ mostra como a posição $i$ distribui sua atenção entre os caracteres anteriores (colunas); cores mais escuras indicam pesos maiores, e o triângulo superior vazio é efeito da máscara causal.}
+\label{fig:atencao}
+\end{figure*}
+
+\resposta{Discutir as Figs.~\ref{fig:perdas} e~\ref{fig:atencao}; amostras de texto geradas por cada modelo; discussão: comparação com o bigrama e com a perda inicial $\ln 118$, perplexidade, efeito do contexto e da profundidade, perda de validação menor que a de treino, sobreajuste no modelo completo.}
 
 % ============================================================
 % CONCLUSÃO

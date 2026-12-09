@@ -23,7 +23,7 @@ Este arquivo é o manual do usuário do projeto. O relatório está em
 ## Requisitos
 
 * Python 3 (testado com Python 3.15).
-* PyTorch (testado com a versão 2.15), única dependência, listada em `requirements.txt`.
+* PyTorch (testado com a versão 2.15) e matplotlib (só para o gráfico), listados em `requirements.txt`.
 * GPU NVIDIA é opcional: o código roda em CPU.
 
 ## Instalação
@@ -112,6 +112,17 @@ python grafico.py
 Desenha as curvas de treino e validação de todos os históricos em `resultados/` e salva a figura em
 `relatorio/figuras/perdas.pdf`.
 
+### Mapa de atenção
+
+```
+python atencao.py
+python atencao.py --preset pequeno --frase "Capitu olhou para mim." --saida teste.pdf
+```
+
+Desenha os pesos de atenção de todas as cabeças do primeiro e do último bloco de um modelo salvo
+(padrão: `completo`) para uma frase curta, e salva em `relatorio/figuras/atencao.pdf` (ou no arquivo
+indicado em `--saida`). A frase deve ter no máximo o tamanho do contexto do modelo.
+
 ### Configurações
 
 Os demais hiperparâmetros ficam no início de `train.py`:
@@ -127,6 +138,19 @@ Para criar um novo preset, basta acrescentar uma entrada ao dicionário `PRESETS
 O `model.py` também contém os modelos mais simples usados para comparação, `Bigrama` e
 `ModeloAtencao`; o salvamento e o `generate.py` funcionam apenas com o `GPT`.
 
+## Resultados obtidos
+
+Perda (entropia cruzada, em nats) ao final dos 5000 passos, com semente 0, numa GPU RTX 3050:
+
+| Preset | Perda de treino | Perda de validação | Melhor validação |
+|---|---|---|---|
+| `pequeno` | 1,43 | 1,39 | 1,39 (passo 4999) |
+| `completo` | 0,83 | 1,38 | 1,22 (passo 2500) |
+
+Para comparação, um modelo que sorteia os 118 caracteres com a mesma probabilidade tem perda
+ln 118 ≈ 4,77. As curvas completas estão em `resultados/historico_<preset>.json` e na figura gerada
+pelo `grafico.py`; a análise está no relatório.
+
 ## Estrutura do repositório
 
 | Arquivo | Conteúdo |
@@ -138,6 +162,7 @@ O `model.py` também contém os modelos mais simples usados para comparação, `
 | `train.py` | presets, loop de treino, avaliação, salvamento do modelo e do histórico |
 | `generate.py` | função `gerar` (geração autorregressiva com temperatura e top-k) e carregamento de um modelo salvo |
 | `grafico.py` | curvas de perda a partir dos históricos salvos |
+| `atencao.py` | mapa dos pesos de atenção de um modelo salvo |
 | `resultados/` | modelos treinados (`.pt`, fora do Git), históricos de perda (`.json`) e log do preset completo |
 | `requirements.txt` | dependências |
 | `relatorio/` | relatório em LaTeX (template IEEE) e PDF |
