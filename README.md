@@ -60,58 +60,72 @@ O corpus (`data/machado.txt`) já vem no repositório; não é preciso baixar na
 Todos os comandos devem ser executados **a partir da pasta raiz do projeto**,
 pois o corpus é lido pelo caminho relativo `data/machado.txt`.
 
-### Treinar e gerar texto
+### Treinar
 
 ```
-python train.py
+python train.py                     # preset pequeno (padrão)
+python train.py --preset completo   # preset completo
 ```
 
 O script:
 
 1. lê o corpus, converte os caracteres em números e separa 90% para treino e 10% para validação;
-2. treina o modelo escolhido no próprio `train.py`, avaliando a perda (entropia cruzada) em treino e validação a cada `INTERVALO_PRINT` passos;
-3. salva o modelo treinado (pesos e configuração) em `resultados/gpt.pt`;
+2. treina o GPT com a configuração do preset escolhido, avaliando a perda (entropia cruzada) em treino e validação a cada 500 passos;
+3. salva o modelo treinado (pesos e configuração) em `resultados/gpt_<preset>.pt` e o histórico de perdas em `resultados/historico_<preset>.json`;
 4. gera 300 caracteres a partir do início `"Capitu "` e imprime o texto no terminal.
 
+Presets disponíveis (ambos com 5000 passos, taxa de aprendizado 10⁻³ e semente fixa, o que torna o resultado reprodutível):
+
+| Preset | Blocos | Cabeças | Dimensão | Contexto | Lote | Parâmetros | Tempo (GPU RTX 3050) |
+|---|---|---|---|---|---|---|---|
+| `pequeno` | 4 | 4 | 128 | 64 | 32 | ~0,8 milhão | ~3 min |
+| `completo` | 6 | 6 | 384 | 256 | 64 | ~10,8 milhões | ~55 min |
+
 O script usa a GPU automaticamente se houver uma disponível (o dispositivo usado é impresso no início).
-Com as configurações atuais (5000 passos), o treino leva cerca de 3 minutos numa GPU RTX 3050;
-em CPU, leva bem mais (da ordem de 10 minutos ou mais, dependendo do processador).
+Em CPU o treino é bem mais lento: o preset pequeno leva da ordem de 10 minutos ou mais, e o completo
+não é viável (estimativa de mais de 10 horas).
 
 ### Gerar texto com um modelo já treinado
 
 ```
 python generate.py
+python generate.py --preset completo --inicio "Capitu " --n 500 --temperatura 0.8 --top_k 10
 ```
 
-Carrega `resultados/gpt.pt` (é preciso ter rodado `train.py` antes) e imprime 500 caracteres
-gerados a partir de `"Capitu "`, sem treinar de novo. A configuração do modelo é lida do
-próprio arquivo salvo. Funciona também sem GPU.
+Carrega `resultados/gpt_<preset>.pt` (é preciso ter treinado aquele preset antes) e imprime o texto
+gerado, sem treinar de novo. A configuração do modelo é lida do próprio arquivo salvo. Funciona também sem GPU.
+
+| Opção | Padrão | Significado |
+|---|---|---|
+| `--preset` | `pequeno` | qual modelo salvo carregar |
+| `--inicio` | `"Capitu "` | texto inicial (só pode conter caracteres que aparecem no corpus) |
+| `--n` | 500 | número de caracteres a gerar |
+| `--temperatura` | 1.0 | valores menores que 1 deixam o texto mais conservador; maiores que 1, mais aleatório |
+| `--top_k` | nenhum | sorteia o próximo caractere só entre os k mais prováveis |
+
+### Gráfico das curvas de perda
+
+```
+python grafico.py
+```
+
+Desenha as curvas de treino e validação de todos os históricos em `resultados/` e salva a figura em
+`relatorio/figuras/perdas.pdf`.
 
 ### Configurações
 
-Os hiperparâmetros ficam no início de `train.py`:
+Os demais hiperparâmetros ficam no início de `train.py`:
 
 | Variável | Significado |
 |---|---|
-| `TAMANHO_LOTE` | número de trechos por lote de treino |
-| `CONTEXTO` | quantos caracteres o modelo enxerga para prever o próximo |
-| `DIM` | dimensão dos embeddings |
-| `N_CABECAS` | número de cabeças de atenção por bloco |
-| `N_CAMADAS` | número de blocos do Transformer |
 | `TAXA_APRENDIZADO` | taxa de aprendizado do otimizador AdamW |
 | `PASSOS` | número de passos de treino |
 | `INTERVALO_PRINT` | a cada quantos passos a perda é avaliada |
 | `LOTES_AVALIACAO` | quantos lotes são usados para estimar a perda |
 
-Os hiperparâmetros do modelo são reunidos no dicionário `config`, usado tanto para criar o
-`GPT` quanto para salvá-lo. O `model.py` também contém os modelos mais simples usados para
-comparação, `Bigrama(TAMANHO_VOCAB)` e `ModeloAtencao(DIM, TAMANHO_VOCAB, CONTEXTO, N_CABECAS)`;
-o salvamento e o `generate.py` funcionam apenas com o `GPT`.
-
-Na chamada `gerar(modelo, inicio, n_caracteres, contexto, temperatura)`, no final de
-`train.py`, é possível mudar o texto inicial, o número de caracteres gerados e a
-temperatura (valores menores que 1 deixam o texto mais conservador; maiores que 1,
-mais aleatório). O texto inicial só pode conter caracteres que aparecem no corpus.
+Para criar um novo preset, basta acrescentar uma entrada ao dicionário `PRESETS` em `train.py`.
+O `model.py` também contém os modelos mais simples usados para comparação, `Bigrama` e
+`ModeloAtencao`; o salvamento e o `generate.py` funcionam apenas com o `GPT`.
 
 ## Estrutura do repositório
 
@@ -121,8 +135,10 @@ mais aleatório). O texto inicial só pode conter caracteres que aparecem no cor
 | `tokenizer.py` | vocabulário de caracteres e funções `encode` / `decode` |
 | `data.py` | divisão treino/validação e sorteio de lotes (`get_batch`) |
 | `model.py` | modelos: bigrama, atenção causal (uma e várias cabeças), MLP, bloco do Transformer e GPT |
-| `train.py` | hiperparâmetros, loop de treino, avaliação e geração |
-| `generate.py` | função `gerar`, geração autoregressiva de texto |
+| `train.py` | presets, loop de treino, avaliação, salvamento do modelo e do histórico |
+| `generate.py` | função `gerar` (geração autorregressiva com temperatura e top-k) e carregamento de um modelo salvo |
+| `grafico.py` | curvas de perda a partir dos históricos salvos |
+| `resultados/` | modelos treinados (`.pt`, fora do Git), históricos de perda (`.json`) e log do preset completo |
 | `requirements.txt` | dependências |
 | `relatorio/` | relatório em LaTeX (template IEEE) e PDF |
 

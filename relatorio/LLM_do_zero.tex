@@ -166,7 +166,7 @@ Os testes verificaram, para cada módulo, o formato da saída, o número de par�
 
 A cada passo de treinamento, sorteiam-se $B$ posições aleatórias no conjunto de treino e recortam-se trechos de $T$ caracteres, formando a entrada $x$ de dimensão $B \times T$; o alvo $y$ é o mesmo trecho deslocado de uma posição, de modo que cada trecho fornece $T$ exemplos de previsão do próximo caractere. Os \emph{logits} são comparados com $y$ pela entropia cruzada \eqref{eq:perda}, e os parâmetros são atualizados pelo AdamW. Para o bigrama, usaram-se $B = 32$, $T = 8$, taxa de aprendizado $10^{-2}$ e 2000 passos. A cada 200 passos, o modelo é avaliado sem cálculo de gradientes: a perda é estimada pela média sobre 50 lotes sorteados de cada conjunto, o que reduz o ruído em relação à perda de um único lote.
 
-O GPT foi treinado em duas configurações, resumidas na Tabela~\ref{tab:presets}. As escalas foram baseadas nos exemplos de modelos de caracteres do nanoGPT~\cite{karpathy2022}: a configuração pequena é próxima da sugerida para treino em CPU, e a completa reproduz as dimensões do modelo de 6 camadas, mas aqui sem \emph{dropout}. Em ambas usaram-se AdamW com taxa de aprendizado constante de $10^{-3}$, 5000 passos, avaliação a cada 500 passos e semente aleatória fixa, para que os resultados sejam reprodutíveis. O treinamento foi feito em uma GPU NVIDIA GeForce RTX 3050 de notebook, com 6~GB de memória; o código usa a GPU automaticamente quando disponível e, caso contrário, a CPU.
+O GPT foi treinado em duas configurações, resumidas na Tabela~\ref{tab:presets}. As escalas foram baseadas nos exemplos de modelos de caracteres do nanoGPT~\cite{karpathy2022}: a configuração pequena é próxima da sugerida para treino em CPU, e a completa reproduz as dimensões do modelo de 6 camadas, mas aqui sem \emph{dropout}. Em ambas usaram-se AdamW com taxa de aprendizado constante de $10^{-3}$, 5000 passos, avaliação a cada 500 passos e semente aleatória fixa, para que os resultados sejam reprodutíveis: duas execuções do treino da configuração pequena produziram exatamente as mesmas perdas e o mesmo texto gerado. O modelo treinado é salvo junto com sua configuração, o que permite gerar texto depois sem treinar novamente. O treinamento foi feito em uma GPU NVIDIA GeForce RTX 3050 de notebook, com 6~GB de memória; o código usa a GPU automaticamente quando disponível e, caso contrário, a CPU.
 
 \begin{table}[h]
 \caption{Configurações do GPT}
@@ -189,9 +189,7 @@ Tempo de treino (RTX 3050) & 3{,}3 min & 53 min \\
 
 \subsection{Geração}
 
-A geração segue o procedimento autorregressivo descrito na Seção~I: a partir de um trecho inicial convertido em índices, o modelo calcula os \emph{logits} e apenas os da última posição são usados; eles são divididos pela temperatura $\tau$, convertidos em probabilidades pelo \emph{softmax} e um caractere é sorteado dessa distribuição. O caractere sorteado é concatenado à sequência e o processo se repete. Como o \emph{embedding} de posição só tem $T$ linhas, o modelo recebe a cada passo apenas os últimos $T$ caracteres da sequência, que continua crescendo sem limite. Todo o laço é executado sem cálculo de gradientes.
-% ATENÇÃO: a Introdução Teórica descreve top-k, que NÃO foi implementado.
-% Implementar no generate.py ou retirar a frase sobre top-k da Seção I-E.
+A geração segue o procedimento autorregressivo descrito na Seção~I: a partir de um trecho inicial convertido em índices, o modelo calcula os \emph{logits} e apenas os da última posição são usados; eles são divididos pela temperatura $\tau$, convertidos em probabilidades pelo \emph{softmax} e um caractere é sorteado dessa distribuição. O caractere sorteado é concatenado à sequência e o processo se repete. Como o \emph{embedding} de posição só tem $T$ linhas, o modelo recebe a cada passo apenas os últimos $T$ caracteres da sequência, que continua crescendo sem limite. Opcionalmente, a amostragem pode ser restrita aos $k$ caracteres mais prováveis (\emph{top-k}), atribuindo probabilidade zero aos demais antes do \emph{softmax}. Todo o laço é executado sem cálculo de gradientes.
 
 % ============================================================
 % RESULTADOS E DISCUSSÕES
@@ -223,7 +221,15 @@ GPT completo & 384 & 256 & 10{,}8 mi & 0{,}83 & 1{,}38 \\
 \end{tabular}
 \end{table}
 
-\resposta{Curvas de perda (treino e validação) do GPT pequeno e do completo; amostras de texto geradas por cada modelo; discussão: comparação com o bigrama e com a perda inicial $\ln 118$, perplexidade, efeito do contexto e da profundidade, perda de validação menor que a de treino, sobreajuste no modelo completo.}
+% Figura gerada por grafico.py a partir de resultados/historico_*.json
+\begin{figure}[h]
+\centering
+\includegraphics[width=\columnwidth]{figuras/perdas.pdf}
+\caption{Perda de treino (tracejada) e de validação (contínua) do GPT nas configurações pequena (azul) e completa (laranja).}
+\label{fig:perdas}
+\end{figure}
+
+\resposta{Discutir a Fig.~\ref{fig:perdas}; amostras de texto geradas por cada modelo; discussão: comparação com o bigrama e com a perda inicial $\ln 118$, perplexidade, efeito do contexto e da profundidade, perda de validação menor que a de treino, sobreajuste no modelo completo.}
 
 % ============================================================
 % CONCLUSÃO
