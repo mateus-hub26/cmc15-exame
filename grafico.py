@@ -13,8 +13,8 @@ import sys
 
 import matplotlib.pyplot as plt
 
-# ordem reversa: "pequeno" antes de "completo"
-arquivos = sys.argv[1:] or sorted(glob.glob("resultados/historico_*.json"), reverse=True)
+# ordem: "pequeno" primeiro, depois "completo" e "completo_dropout"
+arquivos = sys.argv[1:] or sorted(glob.glob("resultados/historico_*.json"), key=lambda a: ("pequeno" not in a, a))
 if not arquivos:
     sys.exit("nenhum histórico encontrado: rode o train.py antes")
 saida = "relatorio/figuras/perdas.pdf"
@@ -28,6 +28,8 @@ for i, arquivo in enumerate(arquivos):
         historico = json.load(f)
     config = historico["config"]
     nome = f"$d={config['dim']}$, $N={config['n_camadas']}$, $T={config['contexto']}$"
+    if config.get("dropout", 0) > 0:
+        nome += f", dropout {config['dropout']}".replace(".", ",")
     cor = f"C{i}"  # mesma cor para treino e validação do mesmo modelo
     plt.plot(historico["passos"], historico["treino"], "--", color=cor, label=f"treino ({nome})")
     plt.plot(historico["passos"], historico["validacao"], "-", color=cor, label=f"validação ({nome})")

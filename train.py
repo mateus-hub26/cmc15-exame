@@ -10,8 +10,9 @@ import argparse
 
 #Presets: conjuntos de hiperparâmetros que mudam entre o modelo pequeno e o completo
 PRESETS = {
-    "pequeno":  {"lote": 32, "contexto": 64,  "dim": 128, "n_cabecas": 4, "n_camadas": 4},  #~0,8 M parâmetros, ~3 min na GPU
-    "completo": {"lote": 64, "contexto": 256, "dim": 384, "n_cabecas": 6, "n_camadas": 6},  #~10,8 M parâmetros, ~55 min na GPU
+    "pequeno":          {"lote": 32, "contexto": 64,  "dim": 128, "n_cabecas": 4, "n_camadas": 4, "dropout": 0.0},  #~0,8 M parâmetros, ~3 min na GPU
+    "completo":         {"lote": 64, "contexto": 256, "dim": 384, "n_cabecas": 6, "n_camadas": 6, "dropout": 0.0},  #~10,8 M parâmetros, ~55 min na GPU
+    "completo_dropout": {"lote": 64, "contexto": 256, "dim": 384, "n_cabecas": 6, "n_camadas": 6, "dropout": 0.2},  #igual ao completo, com dropout
 }
 
 #Escolha do preset pela linha de comando: python train.py --preset completo
@@ -34,7 +35,7 @@ LOTES_AVALIACAO = 50
 DIM = preset["dim"]
 N_CABECAS = preset["n_cabecas"]
 N_CAMADAS = preset["n_camadas"]
-config =  { "dim" : DIM, "tamanho_vocab" : TAMANHO_VOCAB, "n_cabecas" : N_CABECAS, "contexto" : CONTEXTO, "n_camadas" : N_CAMADAS}
+config =  { "dim" : DIM, "tamanho_vocab" : TAMANHO_VOCAB, "n_cabecas" : N_CABECAS, "contexto" : CONTEXTO, "n_camadas" : N_CAMADAS, "dropout" : preset["dropout"]}
 
 torch.manual_seed(0)
 dispositivo = "cuda" if torch.cuda.is_available() else "cpu"
@@ -46,6 +47,7 @@ otimizador = torch.optim.AdamW(modelo.parameters(), TAXA_APRENDIZADO)
 
 #Função responsável por fazer a estimativa de perda média em lotes sorteados.
 def avaliar(divisao):
+    modelo.eval()  #desliga o dropout durante a avaliação
     soma_perdas = 0
     with torch.no_grad():
         for i in range(LOTES_AVALIACAO):
@@ -56,6 +58,7 @@ def avaliar(divisao):
             perda = F.cross_entropy(logits, y)
             soma_perdas = soma_perdas + perda
         perda_media = soma_perdas / LOTES_AVALIACAO
+        modelo.train()  #volta ao modo de treino (dropout ligado)
         return perda_media.item()
 
 #Histórico das avaliações, salvo em JSON para gerar os gráficos (grafico.py)

@@ -10,3 +10,5 @@ __pycache__/
 
 # Modelos treinados (pesados; gerados pelo train.py)
 *.pt
+*.bbl
+*.blg

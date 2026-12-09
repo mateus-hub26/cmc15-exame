@@ -1,0 +1,30 @@
+{
+  "bigrama": {
+    "parametros": 13924,
+    "taxa": 0.01,
+    "treino": 2.3891600942611695,
+    "validacao": 2.3579290103912354,
+    "segundos": 6.6
+  },
+  "atencao_1": {
+    "parametros": 12054,
+    "taxa": 0.01,
+    "treino": 2.354435181617737,
+    "validacao": 2.3175674057006836,
+    "segundos": 12.1
+  },
+  "atencao_4": {
+    "parametros": 12054,
+    "taxa": 0.01,
+    "treino": 2.2215398597717284,
+    "validacao": 2.182342703342438,
+    "segundos": 18.7
+  },
+  "gpt_minusculo": {
+    "parametros": 58422,
+    "taxa": 0.0003,
+    "treino": 2.2252149391174316,
+    "validacao": 2.211071081161499,
+    "segundos": 57.1
+  }
+}

@@ -166,7 +166,7 @@ Os testes verificaram, para cada módulo, o formato da saída, o número de par�
 
 A cada passo de treinamento, sorteiam-se $B$ posições aleatórias no conjunto de treino e recortam-se trechos de $T$ caracteres, formando a entrada $x$ de dimensão $B \times T$; o alvo $y$ é o mesmo trecho deslocado de uma posição, de modo que cada trecho fornece $T$ exemplos de previsão do próximo caractere. Os \emph{logits} são comparados com $y$ pela entropia cruzada \eqref{eq:perda}, e os parâmetros são atualizados pelo AdamW. Para o bigrama, usaram-se $B = 32$, $T = 8$, taxa de aprendizado $10^{-2}$ e 2000 passos. A cada 200 passos, o modelo é avaliado sem cálculo de gradientes: a perda é estimada pela média sobre 50 lotes sorteados de cada conjunto, o que reduz o ruído em relação à perda de um único lote.
 
-O GPT foi treinado em duas configurações, resumidas na Tabela~\ref{tab:presets}. As escalas foram baseadas nos exemplos de modelos de caracteres do nanoGPT~\cite{karpathy2022}: a configuração pequena é próxima da sugerida para treino em CPU, e a completa reproduz as dimensões do modelo de 6 camadas, mas aqui sem \emph{dropout}. Em ambas usaram-se AdamW com taxa de aprendizado constante de $10^{-3}$, 5000 passos, avaliação a cada 500 passos e semente aleatória fixa, para que os resultados sejam reprodutíveis: duas execuções do treino da configuração pequena produziram exatamente as mesmas perdas e o mesmo texto gerado. O modelo treinado é salvo junto com sua configuração, o que permite gerar texto depois sem treinar novamente. O treinamento foi feito em uma GPU NVIDIA GeForce RTX 3050 de notebook, com 6~GB de memória; o código usa a GPU automaticamente quando disponível e, caso contrário, a CPU.
+O GPT foi treinado em duas configurações, resumidas na Tabela~\ref{tab:presets}. As escalas foram baseadas nos exemplos de modelos de caracteres do nanoGPT~\cite{karpathy2022}: a configuração pequena é próxima da sugerida para treino em CPU, e a completa reproduz as dimensões do modelo de 6 camadas. A configuração completa foi treinada duas vezes, sem e com \emph{dropout} de taxa $p = 0{,}2$. O \emph{dropout} zera aleatoriamente uma fração $p$ dos valores durante o treino e multiplica os demais por $1/(1-p)$; ele foi aplicado aos pesos de atenção de cada cabeça, à saída da projeção da atenção multi-cabeça e à saída da MLP, e é desligado durante a avaliação e a geração. Em ambas usaram-se AdamW com taxa de aprendizado constante de $10^{-3}$, 5000 passos, avaliação a cada 500 passos e semente aleatória fixa, para que os resultados sejam reprodutíveis: duas execuções do treino da configuração pequena produziram exatamente as mesmas perdas e o mesmo texto gerado. O modelo treinado é salvo junto com sua configuração, o que permite gerar texto depois sem treinar novamente. O treinamento foi feito em uma GPU NVIDIA GeForce RTX 3050 de notebook, com 6~GB de memória; o código usa a GPU automaticamente quando disponível e, caso contrário, a CPU.
 
 \begin{table}[h]
 \caption{Configurações do GPT}
@@ -181,8 +181,9 @@ Cabeças $h$ & 4 & 6 \\
 Dimensão $d$ & 128 & 384 \\
 Contexto $T$ & 64 & 256 \\
 Lote $B$ & 32 & 64 \\
+\emph{Dropout} $p$ & 0 & 0 e 0{,}2 \\
 Parâmetros & 830 mil & 10{,}8 milhões \\
-Tempo de treino (RTX 3050) & 3{,}3 min & 53 min \\
+Tempo de treino (RTX 3050) & 3{,}3 min & 53 e 57 min \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -198,11 +199,14 @@ A geração segue o procedimento autorregressivo descrito na Seção~I: a partir
 
 % ATENÇÃO: a tabela abaixo só reúne os números medidos até 08/12 (montada pelo Claude Opus 5.5).
 % A discussão e as conclusões são do grupo (regra do roteiro: não delegar a análise à IA).
-% As linhas 1 a 4 foram rodadas SEM semente fixa: rodar de novo com torch.manual_seed(0)
-% antes de usar na versão final. A linha "1 cabeça" foi medida com a versão antiga do
-% modelo (Cabeca única, sem projeção, 10.998 parâmetros).
+% Linhas 1 a 4 refeitas em 09/12 com semente 0, na CPU, por linhas_base.py
+% (log em resultados/log_linhas_base.txt). Taxa de aprendizado 1e-2 (bigrama e atenção)
+% e 3e-4 (GPT N=4); lote 32, 2000 passos.
 % GPT completo: melhor validação foi 1,22 no passo 2500; depois subiu (sobreajuste).
 % Log completo em resultados/log_completo.txt.
+% GPT completo com dropout 0,2 (09/12): validação caiu até o fim, melhor 1,16 no passo 4999.
+% Log em resultados/log_completo_dropout.txt. Tempo de 57 min já descontando ~75 min
+% em que o notebook ficou suspenso durante o treino.
 \begin{table}[h]
 \caption{Perda (entropia cruzada, em nats) ao final do treino}
 \label{tab:resultados}
@@ -211,12 +215,13 @@ A geração segue o procedimento autorregressivo descrito na Seção~I: a partir
 \toprule
 Modelo & $d$ & $T$ & Parâm. & Treino & Valid. \\
 \midrule
-Bigrama & -- & 8 & 13{,}9 mil & -- & 2{,}37 \\
-Atenção, 1 cabeça & 32 & 8 & 11{,}0 mil & 2{,}34 & 2{,}32 \\
-Atenção, 4 cabeças & 32 & 8 & 12{,}1 mil & 2{,}23 & 2{,}22 \\
+Bigrama & -- & 8 & 13{,}9 mil & 2{,}39 & 2{,}36 \\
+Atenção, 1 cabeça & 32 & 8 & 12{,}1 mil & 2{,}35 & 2{,}32 \\
+Atenção, 4 cabeças & 32 & 8 & 12{,}1 mil & 2{,}22 & 2{,}18 \\
 GPT, $N=4$, $h=4$ & 32 & 8 & 58{,}4 mil & 2{,}23 & 2{,}21 \\
 GPT pequeno & 128 & 64 & 830 mil & 1{,}43 & 1{,}39 \\
 GPT completo & 384 & 256 & 10{,}8 mi & 0{,}83 & 1{,}38 \\
+GPT completo, \emph{dropout} & 384 & 256 & 10{,}8 mi & 1{,}08 & 1{,}16 \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -225,7 +230,7 @@ GPT completo & 384 & 256 & 10{,}8 mi & 0{,}83 & 1{,}38 \\
 \begin{figure}[h]
 \centering
 \includegraphics[width=\columnwidth]{figuras/perdas.pdf}
-\caption{Perda de treino (tracejada) e de validação (contínua) do GPT nas configurações pequena (azul) e completa (laranja).}
+\caption{Perda de treino (tracejada) e de validação (contínua) do GPT nas configurações pequena (azul), completa sem \emph{dropout} (laranja) e completa com \emph{dropout} de 0{,}2 (verde).}
 \label{fig:perdas}
 \end{figure}
 

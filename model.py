@@ -13,12 +13,13 @@ class Bigrama(nn.Module):
 
 #uma cabeça de atenção causal: cada posição faz uma média ponderada das anteriores, sem ver o futuro
 class Cabeca(nn.Module):
-    def __init__(self, dim, tamanho_cabeca, contexto):
+    def __init__(self, dim, tamanho_cabeca, contexto, dropout=0.0):
         super().__init__()
         self.query = nn.Linear(dim, tamanho_cabeca, bias=False)
         self.key = nn.Linear(dim, tamanho_cabeca, bias=False)
         self.value = nn.Linear(dim, tamanho_cabeca, bias=False)
         self.register_buffer("mascara", torch.tril(torch.ones(contexto, contexto)))
+        self.dropout = nn.Dropout(dropout)
 
     def forward(self, x):
         q = self.query(x)
@@ -28,8 +29,8 @@ class Cabeca(nn.Module):
         pesos = pesos/ k.shape[-1] ** 0.5
         T = k.shape[1]
         mascarado = pesos.masked_fill(self.mascara[:T, :T] == 0, float('-inf'))
-        self.pesos = F.softmax(mascarado, dim = -1)
-        return self.pesos @ v
+        self.pesos = F.softmax(mascarado, dim = -1)  #guardado sem dropout, para visualização (atencao.py)
+        return self.dropout(self.pesos) @ v  #dropout: zera aleatoriamente alguns pesos durante o treino
 
 #Modelo com uma camada de atenção, sem MLP
 class ModeloAtencao(nn.Module):
@@ -48,27 +49,29 @@ class ModeloAtencao(nn.Module):
 
 #Cabeças funcionando em paralelo.
 class MultiCabeca(nn.Module):
-    def __init__(self,dim, n_cabecas, contexto):
+    def __init__(self,dim, n_cabecas, contexto, dropout=0.0):
         super().__init__()
         tamanho_cabecas = dim // n_cabecas
-        self.camadas = nn.ModuleList([Cabeca(dim, tamanho_cabecas, contexto) for _ in range(n_cabecas)])
+        self.camadas = nn.ModuleList([Cabeca(dim, tamanho_cabecas, contexto, dropout) for _ in range(n_cabecas)])
         self.projecao = nn.Linear(dim, dim)
+        self.dropout = nn.Dropout(dropout)
 
     def forward(self, x):
         cabecas = []
         for cabeca in self.camadas:
             nova = cabeca(x)
             cabecas.append(nova)
-        return self.projecao( torch.cat(cabecas,dim=-1))
+        return self.dropout(self.projecao( torch.cat(cabecas,dim=-1)))
 
 # Processa cada posição isoladamente.
 class MLP(nn.Module):
-    def __init__(self,dim):
+    def __init__(self,dim, dropout=0.0):
         super().__init__()
         self.rede = nn.Sequential(
             nn.Linear(dim, 4 * dim),
             nn.ReLU(),
             nn.Linear(4 * dim, dim),
+            nn.Dropout(dropout),
         )
 
     def forward(self, x):
@@ -76,10 +79,10 @@ class MLP(nn.Module):
 
 #Atenção e MLP com conexões residuais: a saída de cada uma é somada ao x, sem substituí-lo.
 class Bloco(nn.Module):
-    def __init__(self, dim, n_cabecas, contexto):
+    def __init__(self, dim, n_cabecas, contexto, dropout=0.0):
         super().__init__()
-        self.atencao = MultiCabeca(dim, n_cabecas, contexto)
-        self.mlp = MLP(dim)
+        self.atencao = MultiCabeca(dim, n_cabecas, contexto, dropout)
+        self.mlp = MLP(dim, dropout)
         self.norma1 = nn.LayerNorm(dim)
         self.norma2 = nn.LayerNorm(dim)
         
@@ -89,12 +92,13 @@ class Bloco(nn.Module):
         return x
 
 #Modelo completo: soma os embeddings de caractere e posição, passa por vários blocos e prevê o próximo caractere.
+#dropout: fração de valores zerados durante o treino (0.0 = sem dropout), contra o sobreajuste.
 class GPT(nn.Module):
-    def __init__(self, dim, tamanho_vocab,  n_cabecas,contexto, n_camadas):
+    def __init__(self, dim, tamanho_vocab,  n_cabecas,contexto, n_camadas, dropout=0.0):
         super().__init__()
         self.letra = nn.Embedding(tamanho_vocab, dim)
         self.posicao = nn.Embedding(contexto, dim)
-        self.blocos = nn.Sequential(*[Bloco(dim, n_cabecas, contexto) for _ in range(n_camadas)])
+        self.blocos = nn.Sequential(*[Bloco(dim, n_cabecas, contexto, dropout) for _ in range(n_camadas)])
         self.normaf = nn.LayerNorm(dim)
         self.saida = nn.Linear(dim,tamanho_vocab)
 

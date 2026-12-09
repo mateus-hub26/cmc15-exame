@@ -65,6 +65,7 @@ pois o corpus é lido pelo caminho relativo `data/machado.txt`.
 ```
 python train.py                     # preset pequeno (padrão)
 python train.py --preset completo   # preset completo
+python train.py --preset completo_dropout   # completo com dropout de 0,2
 ```
 
 O script:
@@ -80,6 +81,10 @@ Presets disponíveis (ambos com 5000 passos, taxa de aprendizado 10⁻³ e semen
 |---|---|---|---|---|---|---|---|
 | `pequeno` | 4 | 4 | 128 | 64 | 32 | ~0,8 milhão | ~3 min |
 | `completo` | 6 | 6 | 384 | 256 | 64 | ~10,8 milhões | ~55 min |
+| `completo_dropout` | 6 | 6 | 384 | 256 | 64 | ~10,8 milhões | ~55 min |
+
+O `completo_dropout` é igual ao `completo`, mas com *dropout* de 0,2 (durante o treino, 20% dos valores
+em alguns pontos da rede são zerados aleatoriamente), para reduzir o sobreajuste. Os demais presets não usam dropout.
 
 O script usa a GPU automaticamente se houver uma disponível (o dispositivo usado é impresso no início).
 Em CPU o treino é bem mais lento: o preset pequeno leva da ordem de 10 minutos ou mais, e o completo
@@ -146,6 +151,17 @@ Perda (entropia cruzada, em nats) ao final dos 5000 passos, com semente 0, numa 
 |---|---|---|---|
 | `pequeno` | 1,43 | 1,39 | 1,39 (passo 4999) |
 | `completo` | 0,83 | 1,38 | 1,22 (passo 2500) |
+| `completo_dropout` | 1,08 | 1,16 | 1,16 (passo 4999) |
+
+Modelos mais simples, treinados por `python linhas_base.py` (contexto 8, dimensão 32, 2000 passos,
+semente 0, na CPU; log em `resultados/log_linhas_base.txt`):
+
+| Modelo | Parâmetros | Perda de treino | Perda de validação |
+|---|---|---|---|
+| Bigrama | 13.924 | 2,39 | 2,36 |
+| Atenção, 1 cabeça | 12.054 | 2,35 | 2,32 |
+| Atenção, 4 cabeças | 12.054 | 2,22 | 2,18 |
+| GPT, 4 blocos, 4 cabeças | 58.422 | 2,23 | 2,21 |
 
 Para comparação, um modelo que sorteia os 118 caracteres com a mesma probabilidade tem perda
 ln 118 ≈ 4,77. As curvas completas estão em `resultados/historico_<preset>.json` e na figura gerada
@@ -163,7 +179,8 @@ pelo `grafico.py`; a análise está no relatório.
 | `generate.py` | função `gerar` (geração autorregressiva com temperatura e top-k) e carregamento de um modelo salvo |
 | `grafico.py` | curvas de perda a partir dos históricos salvos |
 | `atencao.py` | mapa dos pesos de atenção de um modelo salvo |
-| `resultados/` | modelos treinados (`.pt`, fora do Git), históricos de perda (`.json`) e log do preset completo |
+| `linhas_base.py` | treina os modelos de comparação (bigrama, atenção, GPT minúsculo) com semente fixa |
+| `resultados/` | modelos treinados (`.pt`, fora do Git), históricos de perda (`.json`) e logs de treino |
 | `requirements.txt` | dependências |
 | `relatorio/` | relatório em LaTeX (template IEEE) e PDF |
 

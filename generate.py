@@ -5,6 +5,7 @@ from tokenizer import encode, decode
 #função cuja finalidade é gerar o output um caractere por vez a partir de texto inicial.
 #top_k (opcional): sorteia só entre os k caracteres mais prováveis.
 def gerar(modelo, inicio, n_caracteres, contexto, temperatura = 1.0, top_k = None):
+    modelo.eval()  #desliga o dropout durante a geração
     with torch.no_grad():
         dispositivo = next(modelo.parameters()).device
         trecho = torch.tensor([encode(inicio)], device=dispositivo)
