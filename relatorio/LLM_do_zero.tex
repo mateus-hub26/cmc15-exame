@@ -26,6 +26,10 @@
 \usepackage{etoolbox}
 \patchcmd{\abstract}{\textit{Abstract}}{\textit{Resumo}}{}{}
 \patchcmd{\thebibliography}{\section*{References}}{\section*{Referências}}{}{}
+% O rótulo "TABLE" das legendas também é fixo na classe
+\makeatletter
+\def\fnum@table{TABELA~\thetable}
+\makeatother
 
 % ------------------------------------------------------------
 % PREENCHA AQUI OS DADOS DO GRUPO
@@ -34,11 +38,8 @@
 \newcommand{\autordois}{Marcello Ryaj de Almeida Santos}
 \newcommand{\autortres}{Mateus Levi Morais Feitosa}
 
-% Marcador de texto a escrever: apague o \resposta{...} e escreva o seu texto no lugar
-\newcommand{\resposta}[1]{\textcolor{gray}{\textit{[#1]}}}
-
 \title{\LARGE \bf
-Modelo de linguagem pequeno GPT-like baseado em Transformer, do zero
+Modelo de linguagem pequeno GPT-like\\ baseado em Transformer, do zero
 }
 
 \author{\autorum, \autordois\ e \autortres%
@@ -55,10 +56,11 @@ Modelo de linguagem pequeno GPT-like baseado em Transformer, do zero
 % RESUMO (opcional)
 % ============================================================
 % ATENÇÃO: as duas primeiras frases foram redigidas pelo Claude Opus 5.5 (IA).
-% A frase de resultados fica para o grupo (regra do roteiro: não delegar a análise à IA).
+% As duas frases finais (resultados) foram redigidas pelo Claude Fable 5.2 (IA) em 10/12,
+% a pedido de um membro do grupo. Revisar e declarar na seção de IA.
 \begin{abstract}
-Este trabalho apresenta a implementação, a partir do zero, de um modelo de linguagem pequeno em nível de caractere com a arquitetura do GPT, um Transformer apenas decodificador, treinado por aprendizado auto-supervisionado na tarefa de prever o próximo caractere. O corpus é formado por nove obras de Machado de Assis em domínio público, somando cerca de 3 milhões de caracteres. A atenção causal multi-cabeça, os blocos do Transformer e o laço de treinamento foram escritos pelo grupo, usando do PyTorch apenas tensores, diferenciação automática e o otimizador, e o modelo é comparado com uma linha de base bigrama.
-\resposta{Resultado principal: perda e perplexidade de validação do Transformer comparadas às do bigrama, e uma frase sobre a qualidade do texto gerado.}
+Este trabalho apresenta a implementação, a partir do zero, de um modelo de linguagem pequeno em nível de caractere com a arquitetura do GPT, um Transformer apenas decodificador, treinado por aprendizado autossupervisionado na tarefa de prever o próximo caractere. O corpus é formado por nove obras de Machado de Assis em domínio público, somando cerca de 3 milhões de caracteres. A atenção causal multicabeça, os blocos do Transformer e o laço de treinamento foram escritos pelo grupo sobre tensores, diferenciação automática, o otimizador e camadas elementares do PyTorch (linear, \emph{embedding}, \emph{LayerNorm} e \emph{dropout}), sem módulos prontos de atenção ou de Transformer, e o modelo é comparado com uma linha de base bigrama.
+O melhor modelo, com 10{,}8 milhões de parâmetros e \emph{dropout}, atinge perda de validação de 1{,}16~nat por caractere (perplexidade 3{,}2), contra 2{,}36 (perplexidade 10{,}6) do bigrama; sem \emph{dropout}, o mesmo modelo sobreajusta e termina com perda de validação de 1{,}38. O texto gerado reproduz a grafia e a pontuação do corpus, mas não tem coerência de sentido.
 \end{abstract}
 
 % ============================================================
@@ -72,33 +74,33 @@ Este trabalho apresenta a implementação, a partir do zero, de um modelo de lin
 
 \subsection{Modelos de linguagem}
 
-Um modelo de linguagem atribui probabilidades a sequências de texto. Neste trabalho, o texto é tratado como uma sequência de caracteres $x_1, x_2, \dots, x_T$, cada um pertencente a um vocabulário $\mathcal{V}$ finito. Pela regra da cadeia da probabilidade, a probabilidade da sequência se decompõe em
+Um modelo de linguagem atribui probabilidades a sequências de texto. Neste trabalho, o texto é tratado como uma sequência de caracteres $x_1, x_2, \dots, x_T$, cada um pertencente a um vocabulário $\mathcal{V}$ finito. Pela regra da cadeia, a probabilidade da sequência se decompõe em
 \begin{equation}
     P(x_1, \dots, x_T) = \prod_{t=1}^{T} P(x_t \mid x_1, \dots, x_{t-1}).
     \label{eq:cadeia}
 \end{equation}
-Assim, para modelar texto, basta aprender a prever o próximo caractere dado o que veio antes. Essa tarefa permite o \emph{aprendizado auto-supervisionado}: os rótulos são extraídos do próprio texto, pois o alvo de cada posição é simplesmente o caractere seguinte. Isso dispensa anotação humana e permite usar qualquer texto como dado de treino, que é o princípio por trás do pré-treinamento de modelos como o GPT~\cite{radford2018}.
+Assim, para modelar texto, basta aprender a prever o próximo caractere dado o que veio antes. Essa tarefa permite o \emph{aprendizado autossupervisionado}: os rótulos são extraídos do próprio texto, pois o alvo de cada posição é simplesmente o caractere seguinte. Isso dispensa anotação humana e permite usar qualquer texto como dado de treino, o que é o princípio por trás do pré-treinamento de modelos como o GPT~\cite{radford2018}.
 
 \subsection{Treinamento por máxima verossimilhança}
 
 Um modelo com parâmetros $\theta$ produz, para cada posição, uma distribuição $p_\theta(\cdot \mid x_{<t})$ sobre $\mathcal{V}$. Os parâmetros são escolhidos por máxima verossimilhança, o que equivale a minimizar a entropia cruzada média (\emph{cross-entropy}) entre as previsões e os caracteres observados:
 \begin{equation}
-    \mathcal{L}(\theta) = -\frac{1}{T} \sum_{t=1}^{T} \log p_\theta(x_t \mid x_{<t}).
+    \mathcal{L}(\theta) = -\frac{1}{T} \sum_{t=1}^{T} \ln p_\theta(x_t \mid x_{<t}).
     \label{eq:perda}
 \end{equation}
 A métrica usual para modelos de linguagem é a perplexidade, $\mathrm{PPL} = e^{\mathcal{L}}$, que pode ser interpretada como o número efetivo de caracteres entre os quais o modelo hesita a cada passo. Um modelo que atribui probabilidade uniforme a todo o vocabulário tem $\mathcal{L} = \ln |\mathcal{V}|$ e $\mathrm{PPL} = |\mathcal{V}|$; para $|\mathcal{V}| = 118$, isso dá $\mathcal{L} \approx 4{,}77$, valor de referência para o início do treinamento.
 
-A minimização de \eqref{eq:perda} é feita por descida de gradiente em mini-lotes: a cada passo, sorteiam-se trechos do texto, calcula-se a perda e os gradientes são obtidos por retropropagação. Neste trabalho usa-se o otimizador Adam~\cite{kingma2015}, na variante AdamW~\cite{loshchilov2019}, que adapta o tamanho do passo de cada parâmetro.
+A minimização de \eqref{eq:perda} é feita por descida de gradiente em minilotes: a cada passo, sorteiam-se trechos do texto, calcula-se a perda e os gradientes são obtidos por retropropagação. Neste trabalho usa-se o otimizador Adam~\cite{kingma2015}, na variante AdamW~\cite{loshchilov2019}, que adapta o tamanho do passo de cada parâmetro.
 
 \subsection{Modelo bigrama}
 
 O modelo mais simples desse tipo é o bigrama, uma cadeia de Markov de primeira ordem: ele aproxima $P(x_t \mid x_{<t}) \approx P(x_t \mid x_{t-1})$, ou seja, olha apenas o caractere anterior. Seus parâmetros formam uma tabela $|\mathcal{V}| \times |\mathcal{V}|$, que pode ser estimada por contagem. Com suavização de Laplace, que evita probabilidades nulas para pares nunca observados,
 \begin{equation}
-    P(b \mid a) = \frac{N(a,b) + 1}{N(a) + |\mathcal{V}|},
+    P(b \mid a) = \frac{c(a,b) + 1}{c(a) + |\mathcal{V}|},
 \end{equation}
-em que $N(a,b)$ é o número de ocorrências do par $(a,b)$ e $N(a)$ o de ocorrências de $a$. Alternativamente, a tabela pode ser tratada como um conjunto de \emph{logits} treinados por gradiente com a perda \eqref{eq:perda}; como a estimativa por contagem (sem suavização) é justamente a de máxima verossimilhança, as duas abordagens convergem para a mesma distribuição. O bigrama serve de linha de base: qualquer modelo que use mais contexto deve superá-lo.
+em que $c(a,b)$ é o número de ocorrências do par $(a,b)$ e $c(a)$ o de ocorrências de $a$. Alternativamente, a tabela pode ser tratada como um conjunto de \emph{logits} treinados por gradiente com a perda \eqref{eq:perda}; como a estimativa por contagem (sem suavização) é justamente a de máxima verossimilhança, as duas abordagens convergem para a mesma distribuição. O bigrama serve de linha de base: qualquer modelo que use mais contexto deve superá-lo.
 
-\subsection{Transformer decoder-only}
+\subsection{Transformer \emph{decoder-only}}
 
 O Transformer~\cite{vaswani2017} substitui a dependência fixa de um único caractere por um mecanismo que permite a cada posição consultar todas as anteriores. O GPT~\cite{radford2018} usa apenas a parte decodificadora dessa arquitetura.
 
@@ -109,11 +111,11 @@ O Transformer~\cite{vaswani2017} substitui a dependência fixa de um único cara
     \text{Atenção}(Q,K,V) = \mathrm{softmax}\!\left( \frac{QK^\top}{\sqrt{d_k}} + M \right) V,
     \label{eq:atencao}
 \end{equation}
-em que $d_k$ é a dimensão das chaves e $M$ é a máscara causal, com $M_{ij} = 0$ se $j \le i$ e $M_{ij} = -\infty$ caso contrário. O produto $QK^\top$ mede a afinidade entre posições; a divisão por $\sqrt{d_k}$ mantém a variância desses produtos próxima de 1, evitando que o \emph{softmax} sature. A máscara zera os pesos de posições futuras, de modo que a previsão do caractere $t+1$ dependa apenas de $x_1, \dots, x_t$, como exige \eqref{eq:cadeia}. Sem ela, o modelo teria acesso à resposta durante o treino e não funcionaria na geração.
+em que $d_k$ é a dimensão das chaves e $M$ é a máscara causal, com $M_{ij} = 0$ se $j \le i$ e $M_{ij} = -\infty$ caso contrário. O produto $QK^\top$ mede a afinidade entre posições; a divisão por $\sqrt{d_k}$ mantém a variância desses produtos próxima de~1, evitando que o \emph{softmax} sature. A máscara zera os pesos de posições futuras, de modo que a previsão do caractere $t+1$ dependa apenas de $x_1, \dots, x_t$, como exige \eqref{eq:cadeia}. Sem ela, o modelo teria acesso à resposta durante o treino e não funcionaria na geração.
 
-\emph{Atenção multi-cabeça.} Em vez de uma única atenção, usam-se $h$ cabeças em paralelo, cada uma com suas próprias projeções de dimensão $d/h$. As saídas são concatenadas e projetadas de volta para dimensão $d$, o que permite que cabeças diferentes capturem relações diferentes entre os caracteres.
+\emph{Atenção multicabeça.} Em vez de uma única atenção, usam-se $h$ cabeças em paralelo, cada uma com suas próprias projeções de dimensão $d/h$. As saídas são concatenadas e projetadas de volta para dimensão $d$, o que permite que cabeças diferentes capturem relações diferentes entre os caracteres.
 
-\emph{Bloco.} Cada bloco combina a atenção multi-cabeça com uma rede \emph{feed-forward} (MLP) de duas camadas aplicada a cada posição independentemente. Ambas as subcamadas são envolvidas por conexões residuais~\cite{he2016} e normalização de camada (\emph{LayerNorm})~\cite{ba2016}. Na variante com pré-normalização, adotada a partir do GPT-2~\cite{radford2019},
+\emph{Bloco.} Cada bloco combina a atenção multicabeça (MHA) com uma rede \emph{feed-forward} (MLP) de duas camadas aplicada a cada posição independentemente. Ambas as subcamadas são envolvidas por conexões residuais~\cite{he2016} e normalização de camada (\emph{LayerNorm}, LN)~\cite{ba2016}. Na variante com pré-normalização, adotada a partir do GPT-2~\cite{radford2019},
 \begin{align}
     H &= X + \mathrm{MHA}(\mathrm{LN}(X)), \\
     Y &= H + \mathrm{MLP}(\mathrm{LN}(H)).
@@ -121,8 +123,9 @@ em que $d_k$ é a dimensão das chaves e $M$ é a máscara causal, com $M_{ij} =
 As conexões residuais facilitam a propagação do gradiente em redes profundas, e a normalização estabiliza o treinamento. O modelo empilha $N$ blocos e, ao final, uma camada linear produz os \emph{logits} sobre $\mathcal{V}$ em cada posição.
 
 \subsection{Geração de texto}
+\label{sec:geracao}
 
-Após o treino, o texto é gerado de forma autorregressiva: a partir de um trecho inicial, o modelo calcula a distribuição do próximo caractere, sorteia um caractere, acrescenta-o à sequência e repete o processo. A distribuição pode ser ajustada por uma temperatura $\tau$, com $p_i \propto \exp(z_i / \tau)$, em que $z_i$ são os \emph{logits}: valores de $\tau < 1$ tornam a escolha mais conservadora e $\tau > 1$, mais diversa. Na amostragem \emph{top-k}~\cite{fan2018}, o sorteio é restrito aos $k$ caracteres mais prováveis, o que evita escolhas muito improváveis que degradam o texto.
+Após o treino, o texto é gerado de forma autorregressiva: a partir de um trecho inicial, o modelo calcula a distribuição do próximo caractere, sorteia um caractere, acrescenta-o à sequência e repete o processo. A distribuição pode ser ajustada por uma temperatura $\tau$, com $p_i \propto \exp(z_i / \tau)$, em que $z_i$ são os \emph{logits}: valores de $\tau < 1$ tornam a escolha mais conservadora e $\tau > 1$, mais diversa. Na amostragem \mbox{\emph{top-k}}~\cite{fan2018}, o sorteio é restrito aos $k$ caracteres mais prováveis, o que evita escolhas muito improváveis que degradam o texto.
 
 % ============================================================
 % USO DE IA GENERATIVA
@@ -144,13 +147,13 @@ O projeto foi implementado em Python com PyTorch e está organizado em módulos 
 
 \subsection{Dados}
 
-O corpus é formado por nove obras de Machado de Assis obtidas no Project Gutenberg: \emph{Poesias Completas}, \emph{Dom Casmurro}, \emph{Memórias Póstumas de Brás Cubas}, \emph{Quincas Borba}, \emph{Esaú e Jacó}, \emph{Memorial de Aires}, \emph{A Mão e a Luva}, \emph{Helena} e \emph{Iaiá Garcia}, concatenadas nessa ordem em um único arquivo de texto com 2{,}98 milhões de caracteres. Os cabeçalhos e rodapés de licença, restos de HTML, marcadores de notas e títulos das obras foram removidos, erros de digitalização foram corrigidos e travessões e linhas em branco foram padronizados. A grafia original das edições, anterior às reformas ortográficas (por exemplo, ``elle'' e ``sympathico''), foi mantida.
+O corpus é formado por nove obras de Machado de Assis obtidas no Project Gutenberg: \emph{Poesias Completas}, \emph{Dom Casmurro}, \emph{Memórias Póstumas de Brás Cubas}, \emph{Quincas Borba}, \emph{Esaú e Jacó}, \emph{Memorial de Aires}, \emph{A Mão e a Luva}, \emph{Helena} e \emph{Iaiá Garcia}, concatenadas nessa ordem em um único arquivo de texto com 2{,}98 milhões de caracteres. Os cabeçalhos e rodapés de licença, restos de HTML, marcadores de notas e títulos das obras foram removidos, os erros de digitalização encontrados foram corrigidos e travessões e linhas em branco foram padronizados. A grafia original das edições, anterior às reformas ortográficas (por exemplo, ``elle'' e ``sympathico''), foi mantida.
 
 O texto foi dividido sequencialmente, sem embaralhamento: os primeiros 90\% (2{,}68 milhões de caracteres) formam o conjunto de treino e os 10\% finais (298 mil caracteres), o de validação. Como \emph{Iaiá Garcia} é a última obra do arquivo, a validação corresponde a cerca de 90\% desse romance, cujo início está no treino. Assim, a perda de validação mede a capacidade do modelo de generalizar para um trecho de prosa que ele não viu durante o treinamento.
 
 \subsection{Tokenização}
 
-Adotou-se tokenização em nível de caractere: o vocabulário é o conjunto de caracteres distintos do corpus, em ordem, totalizando $|\mathcal{V}| = 118$ símbolos (letras com e sem acento, dígitos, pontuação, espaço e quebras de linha). Cada caractere é associado a um índice inteiro, e duas funções convertem texto em sequência de índices e vice-versa. Verificou-se que a conversão de ida e volta reproduz o corpus inteiro sem perdas. Essa escolha mantém o vocabulário pequeno e dispensa algoritmos de segmentação em subpalavras, ao custo de sequências mais longas.
+Adotou-se tokenização em nível de caractere: o vocabulário é o conjunto de caracteres distintos do corpus, em ordem, totalizando $|\mathcal{V}| = 118$ símbolos (letras com e sem acento, dígitos, pontuação e outros símbolos, espaço e quebra de linha). Cada caractere é associado a um índice inteiro, e duas funções convertem texto em sequência de índices e vice-versa. Verificou-se que a conversão de ida e volta reproduz o corpus inteiro sem perdas. Essa escolha mantém o vocabulário pequeno e dispensa algoritmos de segmentação em subpalavras, ao custo de sequências mais longas.
 
 \subsection{Modelos}
 
@@ -158,15 +161,15 @@ O bigrama foi implementado como uma tabela treinável de dimensão $|\mathcal{V}
 
 % ATENÇÃO: parágrafos abaixo (Transformer, Treinamento a partir de "O Transformer", Geração)
 % redigidos pelo Claude Opus 5.5 (IA) em 08/12, descrevendo o código escrito pelo grupo.
-O Transformer foi construído em camadas, cada uma implementada como um módulo próprio e testada isoladamente antes de ser combinada às demais. A \emph{cabeça de atenção} calcula $Q$, $K$ e $V$ por projeções lineares sem viés e aplica \eqref{eq:atencao}; a máscara causal é uma matriz triangular inferior armazenada no módulo e recortada para o comprimento $T$ da entrada, o que permite processar sequências menores que o contexto máximo. A \emph{atenção multi-cabeça} executa $h$ cabeças de dimensão $d/h$ sobre a mesma entrada, concatena as saídas e aplica uma projeção linear $d \times d$. A \emph{MLP} expande cada posição de $d$ para $4d$, aplica ReLU e projeta de volta para $d$. O \emph{bloco} combina as duas subcamadas com pré-normalização e conexões residuais, e o modelo completo (GPT) soma os \emph{embeddings} de caractere e de posição, aplica $N$ blocos em sequência, uma LayerNorm final e a camada linear de saída.
+O Transformer foi construído em camadas, cada uma implementada como um módulo próprio e testada isoladamente antes de ser combinada às demais. A \emph{cabeça de atenção} calcula $Q$, $K$ e $V$ por projeções lineares sem viés e aplica \eqref{eq:atencao}; a máscara causal é uma matriz triangular inferior armazenada no módulo e recortada para o comprimento da entrada, o que permite processar sequências menores que o contexto máximo. A \emph{atenção multicabeça} executa $h$ cabeças de dimensão $d/h$ sobre a mesma entrada, concatena as saídas e aplica uma projeção linear $d \times d$. A \emph{MLP} expande cada posição de $d$ para $4d$, aplica ReLU e projeta de volta para $d$. O \emph{bloco} combina as duas subcamadas com pré-normalização e conexões residuais, e o GPT soma os \emph{embeddings} de caractere e de posição, aplica $N$ blocos em sequência, uma \emph{LayerNorm} final e a camada linear de saída. As camadas elementares (linear, \emph{embedding}, \emph{LayerNorm} e \emph{dropout}), a ReLU, o \emph{softmax} e a entropia cruzada são os do PyTorch; a cabeça de atenção, a atenção multicabeça, o bloco e o GPT foram escritos sobre eles.
 
-Os testes verificaram, para cada módulo, o formato da saída, o número de parâmetros esperado pela conta à mão, que os pesos de atenção somam 1 em cada linha e que alterar caracteres futuros não altera a saída das posições anteriores, isto é, que não há vazamento de informação do futuro. Como passo intermediário entre o bigrama e o GPT, também foi treinado um modelo com uma única camada de atenção (sem MLP, residuais ou normalização), com uma ou quatro cabeças.
+Os testes verificaram, para cada módulo, o formato da saída, o número de parâmetros esperado pela conta à mão, que os pesos de atenção somam 1 em cada linha e que alterar caracteres futuros não altera a saída das posições anteriores, isto é, que não há vazamento de informação do futuro. Como passos intermediários entre o bigrama e o GPT, também foram treinados, com $T = 8$ e $d = 32$, um modelo com uma única camada de atenção (sem MLP, residuais ou normalização), com uma ou quatro cabeças, e um GPT reduzido ($N = 4$, $h = 4$).
 
 \subsection{Treinamento}
 
-A cada passo de treinamento, sorteiam-se $B$ posições aleatórias no conjunto de treino e recortam-se trechos de $T$ caracteres, formando a entrada $x$ de dimensão $B \times T$; o alvo $y$ é o mesmo trecho deslocado de uma posição, de modo que cada trecho fornece $T$ exemplos de previsão do próximo caractere. Os \emph{logits} são comparados com $y$ pela entropia cruzada \eqref{eq:perda}, e os parâmetros são atualizados pelo AdamW. Para o bigrama, usaram-se $B = 32$, $T = 8$, taxa de aprendizado $10^{-2}$ e 2000 passos. A cada 200 passos, o modelo é avaliado sem cálculo de gradientes: a perda é estimada pela média sobre 50 lotes sorteados de cada conjunto, o que reduz o ruído em relação à perda de um único lote.
+A cada passo de treinamento, sorteiam-se $B$ posições aleatórias no conjunto de treino e recortam-se trechos de $T$ caracteres, formando a entrada $x$ de dimensão $B \times T$; o alvo $y$ é o mesmo trecho deslocado de uma posição, de modo que cada trecho fornece $T$ exemplos de previsão do próximo caractere. Os \emph{logits} são comparados com $y$ pela entropia cruzada \eqref{eq:perda}, e os parâmetros são atualizados pelo AdamW. Para o bigrama, os modelos de atenção e o GPT reduzido, usaram-se $B = 32$, $T = 8$ e 2000 passos, com taxa de aprendizado $10^{-2}$ ($3 \times 10^{-4}$ no GPT reduzido), na CPU. A cada 200 passos, o modelo é avaliado sem cálculo de gradientes: a perda é estimada pela média sobre 50 lotes sorteados de cada conjunto, o que reduz o ruído em relação à perda de um único lote.
 
-O GPT foi treinado em duas configurações, resumidas na Tabela~\ref{tab:presets}. As escalas foram baseadas nos exemplos de modelos de caracteres do nanoGPT~\cite{karpathy2022}: a configuração pequena é próxima da sugerida para treino em CPU, e a completa reproduz as dimensões do modelo de 6 camadas. A configuração completa foi treinada duas vezes, sem e com \emph{dropout} de taxa $p = 0{,}2$. O \emph{dropout} zera aleatoriamente uma fração $p$ dos valores durante o treino e multiplica os demais por $1/(1-p)$; ele foi aplicado aos pesos de atenção de cada cabeça, à saída da projeção da atenção multi-cabeça e à saída da MLP, e é desligado durante a avaliação e a geração. Em ambas usaram-se AdamW com taxa de aprendizado constante de $10^{-3}$, 5000 passos, avaliação a cada 500 passos e semente aleatória fixa, para que os resultados sejam reprodutíveis: duas execuções do treino da configuração pequena produziram exatamente as mesmas perdas e o mesmo texto gerado. O modelo treinado é salvo junto com sua configuração, o que permite gerar texto depois sem treinar novamente. O treinamento foi feito em uma GPU NVIDIA GeForce RTX 3050 de notebook, com 6~GB de memória; o código usa a GPU automaticamente quando disponível e, caso contrário, a CPU.
+O GPT foi treinado em duas configurações principais, resumidas na Tabela~\ref{tab:presets}. As escalas foram baseadas nos exemplos de modelos de caracteres do nanoGPT~\cite{karpathy2022}: a configuração pequena é próxima da sugerida para treino em CPU, e a completa reproduz as dimensões do modelo de 6 blocos. A configuração completa foi treinada duas vezes, sem e com \emph{dropout} de taxa $p = 0{,}2$. O \emph{dropout} zera aleatoriamente uma fração $p$ dos valores durante o treino e multiplica os demais por $1/(1-p)$; ele foi aplicado aos pesos de atenção de cada cabeça, à saída da projeção da atenção multicabeça e à saída da MLP, e é desligado durante a avaliação e a geração. Nas duas configurações usaram-se AdamW com taxa de aprendizado constante de $10^{-3}$, 5000 passos, avaliação a cada 500 passos e semente aleatória fixa, para que os resultados sejam reprodutíveis: duas execuções do treino da configuração pequena produziram exatamente as mesmas perdas e o mesmo texto gerado. O modelo treinado é salvo junto com sua configuração, o que permite gerar texto depois sem treinar novamente. O treinamento foi feito em uma GPU NVIDIA GeForce RTX 3050 de \emph{notebook}, com 6~GB de memória; o código usa a GPU automaticamente quando disponível e, caso contrário, a CPU.
 
 \begin{table}[h]
 \caption{Configurações do GPT}
@@ -190,7 +193,7 @@ Tempo de treino (RTX 3050) & 3{,}3 min & 53 e 57 min \\
 
 \subsection{Geração}
 
-A geração segue o procedimento autorregressivo descrito na Seção~I: a partir de um trecho inicial convertido em índices, o modelo calcula os \emph{logits} e apenas os da última posição são usados; eles são divididos pela temperatura $\tau$, convertidos em probabilidades pelo \emph{softmax} e um caractere é sorteado dessa distribuição. O caractere sorteado é concatenado à sequência e o processo se repete. Como o \emph{embedding} de posição só tem $T$ linhas, o modelo recebe a cada passo apenas os últimos $T$ caracteres da sequência, que continua crescendo sem limite. Opcionalmente, a amostragem pode ser restrita aos $k$ caracteres mais prováveis (\emph{top-k}), atribuindo probabilidade zero aos demais antes do \emph{softmax}. Todo o laço é executado sem cálculo de gradientes.
+A geração segue o procedimento autorregressivo descrito na Seção~\ref{sec:geracao}: a partir de um trecho inicial convertido em índices, o modelo calcula os \emph{logits} e apenas os da última posição são usados; eles são divididos pela temperatura $\tau$, convertidos em probabilidades pelo \emph{softmax} e um caractere é sorteado dessa distribuição. O caractere sorteado é concatenado à sequência e o processo se repete. Como o \emph{embedding} de posição só tem $T$ linhas, o modelo recebe a cada passo apenas os últimos $T$ caracteres da sequência, que continua crescendo. Opcionalmente, a amostragem pode ser restrita aos $k$ caracteres mais prováveis (\emph{top-k}), atribuindo \emph{logit} $-\infty$ aos demais antes do \emph{softmax}, o que zera sua probabilidade. Todo o laço é executado sem cálculo de gradientes.
 
 % ============================================================
 % RESULTADOS E DISCUSSÕES
@@ -198,7 +201,10 @@ A geração segue o procedimento autorregressivo descrito na Seção~I: a partir
 \section{Resultados e Discussões}
 
 % ATENÇÃO: a tabela abaixo só reúne os números medidos até 08/12 (montada pelo Claude Opus 5.5).
-% A discussão e as conclusões são do grupo (regra do roteiro: não delegar a análise à IA).
+% ATENÇÃO: as subseções A a E (discussão), as Tabelas III e IV e a Conclusão foram redigidas
+% pelo Claude Fable 5.2 (IA) em 10/12, a pedido de um membro do grupo, a partir dos logs e
+% históricos de resultados/. Revisar, conferir cada afirmação e declarar na seção de IA
+% (o roteiro pede que a análise dos resultados não seja delegada à IA).
 % Linhas 1 a 4 refeitas em 09/12 com semente 0, na CPU, por linhas_base.py
 % (log em resultados/log_linhas_base.txt). Taxa de aprendizado 1e-2 (bigrama e atenção)
 % e 3e-4 (GPT N=4); lote 32, 2000 passos.
@@ -238,32 +244,96 @@ GPT completo, \emph{dropout} & 384 & 256 & 10{,}8 mi & 1{,}08 & 1{,}16 \\
 \begin{figure*}[t]
 \centering
 \includegraphics[width=\textwidth]{figuras/atencao.pdf}
-\caption{Pesos de atenção do GPT completo para a frase ``Capitu olhou para mim.'' em cada cabeça do primeiro e do último bloco. A linha $i$ mostra como a posição $i$ distribui sua atenção entre os caracteres anteriores (colunas); cores mais escuras indicam pesos maiores, e o triângulo superior vazio é efeito da máscara causal.}
+\caption{Pesos de atenção do GPT completo para a frase ``Capitu olhou para mim.'' em cada cabeça do primeiro e do último bloco. A linha $i$ mostra como a posição $i$ distribui sua atenção entre ela mesma e os caracteres anteriores (colunas); cores mais escuras indicam pesos maiores, e o triângulo superior vazio é efeito da máscara causal.}
 \label{fig:atencao}
 \end{figure*}
 
-\resposta{Discutir as Figs.~\ref{fig:perdas} e~\ref{fig:atencao}; amostras de texto geradas por cada modelo; discussão: comparação com o bigrama e com a perda inicial $\ln 118$, perplexidade, efeito do contexto e da profundidade, perda de validação menor que a de treino, sobreajuste no modelo completo.}
+\subsection{Métricas}
+
+A Tabela~\ref{tab:resultados} traz as perdas finais de todos os modelos. A análise usa três métricas, reunidas na Tabela~\ref{tab:metricas} para os principais. A primeira é a perda de validação $\mathcal{L}$, a entropia cruzada \eqref{eq:perda} medida em texto que não foi usado no treino. A segunda é a perplexidade de validação, $e^{\mathcal{L}}$, que traz a mesma informação em uma escala mais fácil de interpretar: como $e^{-\mathcal{L}}$ é a média geométrica da probabilidade que o modelo atribui ao caractere correto, perplexidade 4 corresponde a uma probabilidade média de $1/4$. A terceira é a diferença entre a perda de validação e a de treino, que mede o sobreajuste: enquanto o modelo aprende regularidades gerais do texto, as duas perdas caem juntas; quando ele passa a memorizar o conjunto de treino, só a de treino continua caindo. As diferenças da tabela foram calculadas antes do arredondamento das perdas.
+
+% Valores calculados a partir de resultados/historico_*.json e resultados/linhas_base.json:
+% PPL = exp(perda de validação); diferença = validação - treino, na mesma avaliação.
+\begin{table}[h]
+\caption{Métricas dos modelos principais}
+\label{tab:metricas}
+\centering
+\begin{tabular}{lccc}
+\toprule
+Modelo & Valid. & PPL & Valid. $-$ treino \\
+\midrule
+Uniforme (referência) & 4{,}77 & 118 & -- \\
+Bigrama & 2{,}36 & 10{,}6 & $-0{,}03$ \\
+GPT pequeno & 1{,}39 & 4{,}0 & $-0{,}04$ \\
+GPT completo, passo final & 1{,}38 & 4{,}0 & $+0{,}55$ \\
+GPT completo, passo 2500 & 1{,}22 & 3{,}4 & $+0{,}11$ \\
+GPT completo, \emph{dropout} & 1{,}16 & 3{,}2 & $+0{,}09$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Linhas de base e efeito do contexto}
+
+Um modelo que sorteia os 118 caracteres com a mesma probabilidade tem perplexidade 118. O bigrama, que conhece apenas o caractere anterior, já a reduz para 10{,}6; parte dessa queda vem de aprender quais caracteres são mais frequentes, e parte de usar esse caractere de contexto. Os outros modelos treinados com contexto de 8 caracteres (Tabela~\ref{tab:resultados}) ganham pouco sobre o bigrama. Com o mesmo número de parâmetros, a atenção com quatro cabeças chega a 2{,}18 e a de uma cabeça fica em 2{,}32, o que é coerente com o papel das cabeças: uma cabeça produz uma única média ponderada do contexto, e quatro produzem quatro médias diferentes ao mesmo tempo. Já diferenças de poucos centésimos, como entre a atenção de quatro cabeças e o GPT reduzido (2{,}18 e 2{,}21) ou entre o bigrama e a atenção de uma cabeça, não permitem ordenar os modelos. Nessa escala cada avaliação usa apenas $50 \times 32 \times 8 = 12\,800$ caracteres, e no \emph{log} do bigrama a perda de validação oscila entre 2{,}34 e 2{,}38 nas cinco últimas avaliações. Além disso, o GPT reduzido foi treinado com taxa de aprendizado menor ($3 \times 10^{-4}$) e sua perda ainda caía ao fim dos 2000 passos.
+
+O ganho grande aparece no GPT pequeno, com perplexidade 4{,}0. Com 8 caracteres o modelo enxerga pouco mais que uma palavra; com 64, enxerga cerca de dez e pode usar a palavra em curso, a concordância e a pontuação da frase para prever o próximo caractere. Como o contexto, a dimensão, o número de passos e a taxa de aprendizado mudam ao mesmo tempo entre essas configurações, os experimentos não separam quanto do ganho vem de cada fator.
+
+Nos modelos sem sobreajuste, a perda de validação é um pouco menor que a de treino ($-0{,}03$ e $-0{,}04$ na Tabela~\ref{tab:metricas}). A diferença é pequena, mas no GPT pequeno aparece em todas as avaliações, de modo que não é apenas ruído da estimativa; também não indica erro. As duas perdas são estimadas da mesma forma, em lotes sorteados e com o modelo em modo de avaliação, mas os conjuntos têm composições diferentes: o treino começa pelas \emph{Poesias Completas}, em verso, e inclui os demais romances, enquanto a validação é um trecho contínuo de prosa de um único romance. Uma explicação possível é que esse trecho seja um pouco mais previsível que a média do treino. Uma divisão que sorteasse trechos de todas as obras para a validação permitiria testar essa hipótese.
+
+\subsection{Sobreajuste e \emph{dropout}}
+
+No GPT completo sem \emph{dropout}, as duas perdas caem juntas até perto do passo 1500 (Fig.~\ref{fig:perdas}). Depois disso a de treino segue caindo até 0{,}83, enquanto a de validação atinge o mínimo de 1{,}22 no passo 2500 e volta a subir até 1{,}38. A diferença final de $+0{,}55$ é sobreajuste, e a escala do experimento ajuda a entender por que ele aparece. O modelo tem 10{,}8 milhões de parâmetros para 2{,}68 milhões de caracteres de treino, cerca de quatro parâmetros por caractere, e os 5000 passos com lotes de $64 \times 256$ caracteres equivalem a cerca de 30 passagens pelo conjunto de treino. No GPT pequeno são 0{,}3 parâmetro por caractere e menos de quatro passagens. Com mais capacidade e mais repetição, o modelo completo consegue reduzir a perda de treino ajustando-se a particularidades do conjunto de treino, o que não ajuda a prever texto novo; como os dois fatores mudam juntos, os experimentos não dizem qual pesa mais. O resultado é que ele termina com praticamente a mesma perda de validação do GPT pequeno (1{,}38 e 1{,}39), apesar de ter 13 vezes mais parâmetros.
+
+Há duas formas de evitar essa piora. Interromper o treino no passo 2500 daria perplexidade 3{,}4. O \emph{dropout} de 0{,}2 dá resultado melhor, 3{,}2, com diferença de apenas $+0{,}09$ entre validação e treino (a perda de treino é medida com o \emph{dropout} desligado, portanto as duas são comparáveis). A Fig.~\ref{fig:perdas} mostra o custo e o benefício: no início o modelo com \emph{dropout} aprende mais devagar (perda de validação de 1{,}86 contra 1{,}76 no passo 500), alcança o modelo sem \emph{dropout} por volta do passo 2500 e continua melhorando até o fim. A explicação usual para esse efeito~\cite{srivastava2014} é que, como unidades diferentes são zeradas a cada passo, a rede não pode depender de combinações muito específicas entre elas. O \emph{dropout} não elimina o sobreajuste: a diferença entre validação e treino cresce devagar a partir do passo 2000, de $+0{,}01$ até $+0{,}09$ no fim. No último intervalo a perda de validação ainda caía, mas pouco (de 1{,}171 para 1{,}165), o que sugere que o ganho de treinar por mais passos seria pequeno, embora a curva ainda não tenha estabilizado.
+
+\subsection{Texto gerado}
+
+% Trechos copiados de resultados/log_linhas_base.txt, log_completo.txt e log_completo_dropout.txt
+% (início de cada amostra; "/" marca quebra de linha e "[...]" marca corte).
+\begin{table}[h]
+\caption{Início do texto gerado a partir de ``Capitu ''}
+\label{tab:amostras}
+\centering
+\footnotesize
+\begin{tabular}{p{0.94\columnwidth}}
+\toprule
+\raggedright \textbf{Bigrama.} Capitu domeçam lhoíèæ\oe{}ôrememaralaromoreça evitom Finiumpr ma llxa ce / \textemdash{}Queim avaz, as as a cDinvero;\textemdash{}Be que ba ndassimeronter a ndendar ara á e lo dese e aló Costim [...] \tabularnewline
+\midrule
+\raggedright \textbf{GPT completo.} Capitu chamando a revolução da bremidade; não lhe respondeu o effeito de titulo em que viera logo estava muito justamente na praia do Flamengo. Conversara até ás dôres não vinham com feio a esperança de um trecho do Palher, ao menos ao mesmo tempo. [...] \tabularnewline
+\midrule
+\raggedright \textbf{GPT completo, \emph{dropout}.} Capitu a graça, com os cap. II,\textemdash{}advertiu menos a titia que a intimidade della,\textemdash{}a mixa; trabalhou, apezar de palmos, cheia de carreira, e escutou-me a recusar o abysmo. / \textemdash{}Não acrescenta? perguntou Guiomar. / \textemdash{}Aleu a baroneza. [...] \tabularnewline
+\bottomrule
+\end{tabular}
+\end{table}
+
+A Tabela~\ref{tab:amostras} mostra o início do texto gerado por três modelos a partir de ``Capitu~'', com temperatura 1 e sem \emph{top-k}; a barra indica quebra de linha. O bigrama produz sequências que lembram sílabas do português, mas quase não forma palavras. Os dois GPT completos escrevem palavras reais na grafia antiga do corpus (``effeito'', ``apezar'', ``abysmo''), usam pontuação e citam personagens e lugares dos romances (Guiomar, a praia do Flamengo), com algumas palavras inventadas (``bremidade'', ``Aleu''); a amostra com \emph{dropout} também traz falas introduzidas por travessão. O início usado está na grafia atual: no corpus o nome aparece sempre como ``Capitú'', de modo que a sequência ``Capitu~'' nunca ocorre no treino.
+
+O que falta é sentido: cada trecho de poucas palavras é plausível, mas a frase não se sustenta. Isso é coerente com as métricas. Perplexidade 3{,}2 ainda significa hesitar entre cerca de três caracteres a cada posição, e na geração cada caractere sorteado entra no contexto dos seguintes, de modo que as escolhas ruins se acumulam ao longo do texto. Com uma amostra por modelo, a comparação é apenas qualitativa: pela leitura não é possível distinguir o modelo com \emph{dropout} do modelo sem \emph{dropout}, apesar da diferença de perplexidade entre eles.
+
+\subsection{Mapa de atenção}
+
+A Fig.~\ref{fig:atencao} sugere que as cabeças aprendem funções diferentes. No primeiro bloco, a cabeça 5 coloca peso próximo de~1 no caractere imediatamente anterior, em todas as posições. Como a conexão residual preserva o caractere atual, cada posição passa a dispor dos dois últimos caracteres, um a mais que o bigrama. A cabeça 1 também é local e, na maioria das posições, se concentra em até quatro caracteres atrás, enquanto as cabeças 4 e 6 espalham a atenção de forma quase uniforme, o que equivale a uma média de todo o contexto lido. No último bloco não há padrão fixo de distância: os pesos se concentram em poucas posições, que mudam de linha para linha, o que é compatível com uma atenção que depende do conteúdo dos caracteres e não só da distância. Essa leitura vale para uma única frase e é apenas ilustrativa. Os pesos mostram de onde cada cabeça lê informação, não o que o modelo faz com ela.
 
 % ============================================================
 % CONCLUSÃO
 % ============================================================
 \section{Conclusão}
 
-\resposta{O que foi aprendido, limitações e trabalhos futuros.}
+Este trabalho implementou um GPT em nível de caractere sem módulos prontos de atenção ou de Transformer, usando do PyTorch tensores, diferenciação automática, o otimizador e camadas elementares, e o treinou em 2{,}68 milhões de caracteres de Machado de Assis. As três métricas usadas permitem três conclusões.
+
+A primeira é que um modelo que usa o contexto prevê muito melhor que um que só vê o caractere anterior: a perplexidade de validação é 10{,}6 no bigrama e 3{,}2 no melhor Transformer, que atribui ao caractere correto uma probabilidade média (geométrica) de 31\%, contra 9\% do bigrama e menos de 1\% do sorteio uniforme. A segunda é que mais capacidade só ajudou enquanto não houve sobreajuste: o modelo completo sem \emph{dropout} chegou a 1{,}22 de perda de validação no passo 2500, mas terminou com 1{,}38, praticamente o mesmo valor do pequeno (1{,}39), que tem 13 vezes menos parâmetros, e com diferença de $+0{,}55$ para a perda de treino. A terceira é que o \emph{dropout} reduz bastante esse problema a um custo baixo: a diferença cai para $+0{,}09$ e a perda de validação chega a 1{,}16, o melhor resultado do trabalho, ao preço de um aprendizado mais lento nos primeiros passos.
+
+Os resultados têm limitações. Cada configuração foi treinada com uma única semente, de modo que diferenças de poucos centésimos não são conclusivas. A validação é um trecho de um único romance e também foi usada para apontar o melhor passo do modelo completo, sem um conjunto de teste separado, o que torna otimista o valor de 1{,}22 no passo 2500. Entre uma configuração e outra, vários hiperparâmetros variaram juntos (contexto, dimensão, número de blocos e tamanho do lote, entre outros), e por isso não foi possível medir o efeito de cada um. Por fim, o texto gerado tem a forma do corpus, mas não o sentido, e foi avaliado apenas pela leitura de poucas amostras.
+
+Como trabalhos futuros, propõe-se salvar o modelo do melhor passo de validação em vez do último, separar um conjunto de teste com trechos de todas as obras, repetir os treinos com várias sementes variando um hiperparâmetro por vez, usar taxa de aprendizado decrescente e adotar tokenização em subpalavras, que encurta as sequências e permite que o mesmo contexto cubra mais texto.
 
 % ============================================================
 % REFERÊNCIAS
 % ============================================================
 \begin{thebibliography}{99}
 
-\bibitem{vaswani2017}
-A.~Vaswani, N.~Shazeer, N.~Parmar, J.~Uszkoreit, L.~Jones, A.~N.~Gomez, Ł.~Kaiser e I.~Polosukhin, ``Attention is all you need,'' em \emph{Advances in Neural Information Processing Systems}, 2017.
-
 \bibitem{radford2018}
 A.~Radford, K.~Narasimhan, T.~Salimans e I.~Sutskever, ``Improving language understanding by generative pre-training,'' OpenAI, 2018.
-
-\bibitem{radford2019}
-A.~Radford, J.~Wu, R.~Child, D.~Luan, D.~Amodei e I.~Sutskever, ``Language models are unsupervised multitask learners,'' OpenAI, 2019.
 
 \bibitem{kingma2015}
 D.~P.~Kingma e J.~Ba, ``Adam: A method for stochastic optimization,'' em \emph{International Conference on Learning Representations (ICLR)}, 2015.
@@ -271,17 +341,26 @@ D.~P.~Kingma e J.~Ba, ``Adam: A method for stochastic optimization,'' em \emph{I
 \bibitem{loshchilov2019}
 I.~Loshchilov e F.~Hutter, ``Decoupled weight decay regularization,'' em \emph{International Conference on Learning Representations (ICLR)}, 2019.
 
+\bibitem{vaswani2017}
+A.~Vaswani, N.~Shazeer, N.~Parmar, J.~Uszkoreit, L.~Jones, A.~N.~Gomez, \L{}.~Kaiser e I.~Polosukhin, ``Attention is all you need,'' em \emph{Advances in Neural Information Processing Systems (NeurIPS)}, 2017.
+
 \bibitem{he2016}
 K.~He, X.~Zhang, S.~Ren e J.~Sun, ``Deep residual learning for image recognition,'' em \emph{IEEE Conference on Computer Vision and Pattern Recognition (CVPR)}, 2016.
 
 \bibitem{ba2016}
-J.~L.~Ba, J.~R.~Kiros e G.~E.~Hinton, ``Layer normalization,'' arXiv:1607.06450, 2016.
+J.~L.~Ba, J.~R.~Kiros e G.~E.~Hinton, ``Layer normalization,'' \mbox{arXiv:1607.06450}, 2016.
+
+\bibitem{radford2019}
+A.~Radford, J.~Wu, R.~Child, D.~Luan, D.~Amodei e I.~Sutskever, ``Language models are unsupervised multitask learners,'' OpenAI, 2019.
 
 \bibitem{fan2018}
 A.~Fan, M.~Lewis e Y.~Dauphin, ``Hierarchical neural story generation,'' em \emph{Annual Meeting of the Association for Computational Linguistics (ACL)}, 2018.
 
 \bibitem{karpathy2022}
 A.~Karpathy, ``nanoGPT,'' repositório de código, 2022. Disponível em: \url{https://github.com/karpathy/nanoGPT}.
+
+\bibitem{srivastava2014}
+N.~Srivastava, G.~Hinton, A.~Krizhevsky, I.~Sutskever e R.~Salakhutdinov, ``Dropout: A simple way to prevent neural networks from overfitting,'' \emph{Journal of Machine Learning Research}, vol.~15, pp.~1929--1958, 2014.
 
 \end{thebibliography}
 
