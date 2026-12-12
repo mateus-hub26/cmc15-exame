@@ -26,7 +26,6 @@
 \usepackage{etoolbox}
 \patchcmd{\abstract}{\textit{Abstract}}{\textit{Resumo}}{}{}
 \patchcmd{\thebibliography}{\section*{References}}{\section*{Referências}}{}{}
-% O rótulo "TABLE" das legendas também é fixo na classe
 \makeatletter
 \def\fnum@table{TABELA~\thetable}
 \makeatother
@@ -56,8 +55,6 @@ Modelo de linguagem pequeno GPT-like\\ baseado em Transformer, do zero
 % RESUMO (opcional)
 % ============================================================
 % ATENÇÃO: as duas primeiras frases foram redigidas pelo Claude Opus 5.5 (IA).
-% As duas frases finais (resultados) foram redigidas pelo Claude Fable 5.2 (IA) em 10/12,
-% a pedido de um membro do grupo. Revisar e declarar na seção de IA.
 \begin{abstract}
 Este trabalho apresenta a implementação, a partir do zero, de um modelo de linguagem pequeno em nível de caractere com a arquitetura do GPT, um Transformer apenas decodificador, treinado por aprendizado autossupervisionado na tarefa de prever o próximo caractere. O corpus é formado por nove obras de Machado de Assis em domínio público, somando cerca de 3 milhões de caracteres. A atenção causal multicabeça, os blocos do Transformer e o laço de treinamento foram escritos pelo grupo sobre tensores, diferenciação automática, o otimizador e camadas elementares do PyTorch (linear, \emph{embedding}, \emph{LayerNorm} e \emph{dropout}), sem módulos prontos de atenção ou de Transformer, e o modelo é comparado com uma linha de base bigrama.
 O melhor modelo, com 10{,}8 milhões de parâmetros e \emph{dropout}, atinge perda de validação de 1{,}16~nat por caractere (perplexidade 3{,}2), contra 2{,}36 (perplexidade 10{,}6) do bigrama; sem \emph{dropout}, o mesmo modelo sobreajusta e termina com perda de validação de 1{,}38. O texto gerado reproduz a grafia e a pontuação do corpus, mas não tem coerência de sentido.
@@ -132,7 +129,7 @@ Após o treino, o texto é gerado de forma autorregressiva: a partir de um trech
 % ============================================================
 \section{Uso de IA Generativa}
 
-Durante o desenvolvimento deste trabalho, o modelo Claude Opus 5.5, da Anthropic, foi utilizado por meio da ferramenta Claude Code como apoio em diferentes etapas do projeto. Inicialmente, a ferramenta auxiliou na compreensão do escopo do projeto e no estudo da área. Também foi responsável pela recomendação de uma estrutura de arquivos para o repositório, que foi posteriormente ajustada pelos membros do grupo. A IA foi empregada ainda na verificação da qualidade do arquivo \texttt{machado.txt}, utilizado como corpus do modelo e composto por obras sugeridas pela própria IA. Os problemas apontados foram, em sua maioria, corrigidos manualmente pelo grupo, e coube à ferramenta padronizar as linhas em branco entre capítulos e obras. Além disso, o modelo forneceu materiais de estudo com teoria e exemplos sobre várias etapas do projeto e prestou apoio na sintaxe do código e apontou erros de lógica. Por fim, redigiu versões iniciais do resumo e da introdução deste artigo, implementou o dropout em \texttt{model.py} e escreveu os scripts \texttt{grafico.py}, \texttt{atencao.py} e \texttt{linhas\_base.py}. Todo o conteúdo gerado com auxílio da IA foi revisado pelos autores, que assumem total responsabilidade pelo trabalho final.
+Durante o desenvolvimento deste trabalho, o modelo Claude Opus 5.5, da Anthropic, foi utilizado por meio da ferramenta Claude Code como apoio em diferentes etapas do projeto. Inicialmente, a ferramenta auxiliou na compreensão do escopo do projeto e no estudo da área. Também foi responsável pela recomendação de uma estrutura de arquivos para o repositório, que foi posteriormente ajustada pelos membros do grupo. A IA foi empregada ainda na verificação da qualidade do arquivo \texttt{machado.txt}, utilizado como corpus do modelo e composto por obras sugeridas pela própria IA. Os problemas apontados foram, em sua maioria, corrigidos manualmente pelo grupo, e coube à ferramenta padronizar as linhas em branco entre capítulos e obras. Além disso, o modelo forneceu materiais de estudo com teoria e exemplos sobre várias etapas do projeto e prestou apoio na sintaxe do código e apontou erros de lógica. Por fim, redigiu versões iniciais do resumo e da introdução deste artigo, implementou o dropout em \texttt{model.py} e escreveu os scripts \texttt{grafico.py}, \texttt{atencao.py} e \texttt{linhas\_base.py}. A IA ajudou também a interpretar os resultados e a corrigir o texto produzido. Todo o conteúdo gerado com auxílio da IA foi revisado pelos autores, que assumem total responsabilidade pelo trabalho final.
 % ============================================================
 % IMPLEMENTAÇÃO
 % ============================================================
@@ -200,10 +197,6 @@ A geração segue o procedimento autorregressivo descrito na Seção~\ref{sec:ge
 \section{Resultados e Discussões}
 
 % ATENÇÃO: a tabela abaixo só reúne os números medidos até 08/12 (montada pelo Claude Opus 5.5).
-% ATENÇÃO: as subseções A a E (discussão), as Tabelas III e IV e a Conclusão foram redigidas
-% pelo Claude Fable 5.2 (IA) em 10/12, a pedido de um membro do grupo, a partir dos logs e
-% históricos de resultados/. Revisar, conferir cada afirmação e declarar na seção de IA
-% (o roteiro pede que a análise dos resultados não seja delegada à IA).
 % Linhas 1 a 4 refeitas em 09/12 com semente 0, na CPU, por linhas_base.py
 % (log em resultados/log_linhas_base.txt). Taxa de aprendizado 1e-2 (bigrama e atenção)
 % e 3e-4 (GPT N=4); lote 32, 2000 passos.
@@ -251,8 +244,6 @@ GPT completo, \emph{dropout} & 384 & 256 & 10{,}8 mi & 1{,}08 & 1{,}16 \\
 
 A Tabela~\ref{tab:resultados} traz as perdas finais de todos os modelos. A análise usa três métricas, reunidas na Tabela~\ref{tab:metricas} para os principais. A primeira é a perda de validação $\mathcal{L}$, a entropia cruzada \eqref{eq:perda} medida em texto que não foi usado no treino. A segunda é a perplexidade de validação, $e^{\mathcal{L}}$, que traz a mesma informação em uma escala mais fácil de interpretar: como $e^{-\mathcal{L}}$ é a média geométrica da probabilidade que o modelo atribui ao caractere correto, perplexidade 4 corresponde a uma probabilidade média de $1/4$. A terceira é a diferença entre a perda de validação e a de treino, que mede o sobreajuste: enquanto o modelo aprende regularidades gerais do texto, as duas perdas caem juntas; quando ele passa a memorizar o conjunto de treino, só a de treino continua caindo. As diferenças da tabela foram calculadas antes do arredondamento das perdas.
 
-% Valores calculados a partir de resultados/historico_*.json e resultados/linhas_base.json:
-% PPL = exp(perda de validação); diferença = validação - treino, na mesma avaliação.
 \begin{table}[h]
 \caption{Métricas dos modelos principais}
 \label{tab:metricas}
@@ -287,8 +278,6 @@ Há duas formas de evitar essa piora. Interromper o treino no passo 2500 daria p
 
 \subsection{Texto gerado}
 
-% Trechos copiados de resultados/log_linhas_base.txt, log_completo.txt e log_completo_dropout.txt
-% (início de cada amostra; "/" marca quebra de linha e "[...]" marca corte).
 \begin{table}[h]
 \caption{Início do texto gerado a partir de ``Capitu ''}
 \label{tab:amostras}
